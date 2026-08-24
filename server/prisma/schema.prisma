@@ -22,6 +22,12 @@ datasource db {
 //   DealStage: NEW | CONTACTED | NEGOTIATION | UNDER_CONTRACT | CLOSED_WON | CLOSED_LOST
 //   ActivityType: CALL | EMAIL | MEETING | SHOWING | NOTE
 //   TaskPriority: LOW | MEDIUM | HIGH
+//   LeaseStatus: PENDING | ACTIVE | EXPIRED | TERMINATED
+//   LeaseFrequency: MONTHLY | QUARTERLY | YEARLY
+//   PaymentStatus: PENDING | PAID | OVERDUE
+//   PaymentMethod: CASH | BANK_TRANSFER | CARD | OTHER
+//   UtilityType: ELECTRICITY | WATER | GAS | HEATING | INTERNET | TRASH | OTHER
+//   DocumentCategory: CONTRACT | ID | INSURANCE | INSPECTION | INVOICE | OTHER
 
 model User {
   id           String   @id @default(cuid())
@@ -39,6 +45,8 @@ model User {
   deals      Deal[]
   tasks      Task[]
   activities Activity[]
+  leases     Lease[]
+  documents  Document[]
 }
 
 model Client {
@@ -62,28 +70,32 @@ model Client {
   activities         Activity[]
   tasks              Task[]
   ownedProperties    Property[] @relation("PropertyOwner")
+  leases             Lease[]
 }
 
 model Property {
-  id          String         @id @default(cuid())
-  title       String
-  description String?
-  address     String
-  city        String
-  state       String?
-  zipCode     String?
-  price       Float
-  type        String         @default("HOUSE")
-  listingType String         @default("SALE")
-  status      String         @default("AVAILABLE")
-  bedrooms    Int?
-  bathrooms   Float?
-  areaSqft    Float?
-  yearBuilt   Int?
-  images      String?        // JSON-encoded array of image URLs
-  featured    Boolean        @default(false)
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  id            String         @id @default(cuid())
+  referenceCode String?        @unique // short code for fast lookup, e.g. "PM-0142"
+  title         String
+  description   String?
+  address       String
+  city          String
+  state         String?
+  zipCode       String?
+  latitude      Float?
+  longitude     Float?
+  price         Float
+  type          String         @default("HOUSE")
+  listingType   String         @default("SALE")
+  status        String         @default("AVAILABLE")
+  bedrooms      Int?
+  bathrooms     Float?
+  areaSqft      Float?
+  yearBuilt     Int?
+  images        String?        // JSON-encoded array of image URLs
+  featured      Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   agent   User   @relation(fields: [agentId], references: [id])
   agentId String
@@ -91,7 +103,10 @@ model Property {
   owner   Client? @relation("PropertyOwner", fields: [ownerId], references: [id])
   ownerId String?
 
-  deals Deal[]
+  deals        Deal[]
+  leases       Lease[]
+  utilityBills UtilityBill[]
+  documents    Document[]
 }
 
 model Deal {
@@ -152,4 +167,82 @@ model Activity {
 
   deal   Deal?   @relation(fields: [dealId], references: [id])
   dealId String?
+}
+
+model Lease {
+  id            String   @id @default(cuid())
+  code          String?  // contract number
+  startDate     DateTime
+  endDate       DateTime
+  rentAmount    Float
+  depositAmount Float?
+  paymentDay    Int      @default(1) // day of month rent is due
+  frequency     String   @default("MONTHLY")
+  status        String   @default("ACTIVE")
+  terms         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  property   Property @relation(fields: [propertyId], references: [id])
+  propertyId String
+
+  tenant   Client @relation(fields: [tenantId], references: [id])
+  tenantId String
+
+  agent   User   @relation(fields: [agentId], references: [id])
+  agentId String
+
+  payments  RentPayment[]
+  documents Document[]
+}
+
+model RentPayment {
+  id          String    @id @default(cuid())
+  dueDate     DateTime
+  amount      Float
+  status      String    @default("PENDING")
+  paidDate    DateTime?
+  method      String?
+  periodLabel String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  lease   Lease  @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  leaseId String
+}
+
+model UtilityBill {
+  id         String    @id @default(cuid())
+  type       String    @default("OTHER")
+  period     String    // "2026-08"
+  amount     Float
+  dueDate    DateTime
+  status     String    @default("UNPAID")
+  paidDate   DateTime?
+  notes      String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  property   Property @relation(fields: [propertyId], references: [id])
+  propertyId String
+}
+
+model Document {
+  id        String   @id @default(cuid())
+  title     String
+  category  String   @default("OTHER")
+  fileName  String
+  mimeType  String
+  fileData  Bytes
+  size      Int
+  createdAt DateTime @default(now())
+
+  property   Property? @relation(fields: [propertyId], references: [id])
+  propertyId String?
+
+  lease   Lease?  @relation(fields: [leaseId], references: [id])
+  leaseId String?
+
+  uploadedBy   User   @relation(fields: [uploadedById], references: [id])
+  uploadedById String
 }

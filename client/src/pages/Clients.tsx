@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { Client } from "../types";
+import { useLanguage } from "../context/LanguageContext";
 import Modal from "../components/Modal";
 import Badge from "../components/Badge";
 import Avatar from "../components/Avatar";
@@ -20,6 +21,7 @@ const EMPTY_FORM = {
 };
 
 export default function Clients() {
+  const { t, lang } = useLanguage();
   const [clients, setClients] = useState<Client[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -60,7 +62,7 @@ export default function Clients() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Delete this client?")) return;
+    if (!confirm(t("clients.deleteConfirm"))) return;
     await api.delete(`/clients/${id}`);
     load();
   }
@@ -69,20 +71,20 @@ export default function Clients() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-800">Clients</h1>
-          <p className="text-sm text-slate-400">Leads, buyers, sellers, and renters</p>
+          <h1 className="text-2xl font-semibold text-slate-800">{t("clients.title")}</h1>
+          <p className="text-sm text-slate-400">{t("clients.subtitle")}</p>
         </div>
         <button
           onClick={() => setShowModal(true)}
           className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
         >
-          + Add Client
+          + {t("clients.addClient")}
         </button>
       </div>
 
       <div className="flex flex-wrap gap-3">
         <input
-          placeholder="Search by name, email, phone…"
+          placeholder={t("clients.searchPlaceholder")}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="w-64 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
@@ -92,7 +94,7 @@ export default function Clients() {
           onChange={(e) => setStatusFilter(e.target.value)}
           className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
         >
-          <option value="">All statuses</option>
+          <option value="">{t("clients.allStatuses")}</option>
           {["LEAD", "ACTIVE", "CLOSED", "LOST"].map((s) => (
             <option key={s} value={s}>
               {s}
@@ -104,10 +106,10 @@ export default function Clients() {
           onChange={(e) => setTypeFilter(e.target.value)}
           className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
         >
-          <option value="">All types</option>
-          {["BUYER", "SELLER", "RENTER", "LANDLORD"].map((t) => (
-            <option key={t} value={t}>
-              {t}
+          <option value="">{t("clients.allTypes")}</option>
+          {["BUYER", "SELLER", "RENTER", "LANDLORD"].map((ct) => (
+            <option key={ct} value={ct}>
+              {ct}
             </option>
           ))}
         </select>
@@ -117,11 +119,11 @@ export default function Clients() {
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-400">
             <tr>
-              <th className="px-5 py-3">Client</th>
-              <th className="px-5 py-3">Type</th>
-              <th className="px-5 py-3">Status</th>
-              <th className="px-5 py-3">Budget</th>
-              <th className="px-5 py-3">Agent</th>
+              <th className="px-5 py-3">{t("clients.client")}</th>
+              <th className="px-5 py-3">{t("clients.type")}</th>
+              <th className="px-5 py-3">{t("clients.status")}</th>
+              <th className="px-5 py-3">{t("clients.budget")}</th>
+              <th className="px-5 py-3">{t("clients.agent")}</th>
               <th className="px-5 py-3"></th>
             </tr>
           </thead>
@@ -142,7 +144,7 @@ export default function Clients() {
                 </td>
                 <td className="px-5 py-3 text-slate-600">
                   {client.budgetMin || client.budgetMax
-                    ? `${formatCurrency(client.budgetMin)} - ${formatCurrency(client.budgetMax)}`
+                    ? `${formatCurrency(client.budgetMin, lang)} - ${formatCurrency(client.budgetMax, lang)}`
                     : "—"}
                 </td>
                 <td className="px-5 py-3">
@@ -153,7 +155,7 @@ export default function Clients() {
                     onClick={() => handleDelete(client.id)}
                     className="text-xs font-medium text-rose-500 hover:underline"
                   >
-                    Delete
+                    {t("common.delete")}
                   </button>
                 </td>
               </tr>
@@ -161,7 +163,7 @@ export default function Clients() {
             {clients.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-5 py-6 text-center text-slate-400">
-                  No clients found.
+                  {t("clients.noClients")}
                 </td>
               </tr>
             )}
@@ -170,10 +172,10 @@ export default function Clients() {
       </div>
 
       {showModal && (
-        <Modal title="New Client" onClose={() => setShowModal(false)}>
+        <Modal title={t("clients.newClient")} onClose={() => setShowModal(false)}>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-600">Name</label>
+              <label className="mb-1 block text-sm font-medium text-slate-600">{t("clients.name")}</label>
               <input
                 required
                 value={form.name}
@@ -183,7 +185,7 @@ export default function Clients() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-600">Email</label>
+                <label className="mb-1 block text-sm font-medium text-slate-600">{t("clients.email")}</label>
                 <input
                   type="email"
                   value={form.email}
@@ -192,7 +194,7 @@ export default function Clients() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-600">Phone</label>
+                <label className="mb-1 block text-sm font-medium text-slate-600">{t("clients.phone")}</label>
                 <input
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
@@ -202,21 +204,21 @@ export default function Clients() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-600">Type</label>
+                <label className="mb-1 block text-sm font-medium text-slate-600">{t("clients.type")}</label>
                 <select
                   value={form.type}
                   onChange={(e) => setForm({ ...form, type: e.target.value })}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                 >
-                  {["BUYER", "SELLER", "RENTER", "LANDLORD"].map((t) => (
-                    <option key={t} value={t}>
-                      {t}
+                  {["BUYER", "SELLER", "RENTER", "LANDLORD"].map((ct) => (
+                    <option key={ct} value={ct}>
+                      {ct}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-600">Status</label>
+                <label className="mb-1 block text-sm font-medium text-slate-600">{t("clients.status")}</label>
                 <select
                   value={form.status}
                   onChange={(e) => setForm({ ...form, status: e.target.value })}
@@ -232,7 +234,7 @@ export default function Clients() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-600">Budget min</label>
+                <label className="mb-1 block text-sm font-medium text-slate-600">{t("clients.budgetMin")}</label>
                 <input
                   type="number"
                   min="0"
@@ -242,7 +244,7 @@ export default function Clients() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-600">Budget max</label>
+                <label className="mb-1 block text-sm font-medium text-slate-600">{t("clients.budgetMax")}</label>
                 <input
                   type="number"
                   min="0"
@@ -253,16 +255,16 @@ export default function Clients() {
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-600">Source</label>
+              <label className="mb-1 block text-sm font-medium text-slate-600">{t("clients.source")}</label>
               <input
-                placeholder="e.g. Website, Referral, Zillow"
+                placeholder="e.g. Website, Referral, OLX"
                 value={form.source}
                 onChange={(e) => setForm({ ...form, source: e.target.value })}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-600">Notes</label>
+              <label className="mb-1 block text-sm font-medium text-slate-600">{t("common.notes")}</label>
               <textarea
                 rows={3}
                 value={form.notes}
@@ -277,14 +279,14 @@ export default function Clients() {
                 onClick={() => setShowModal(false)}
                 className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 type="submit"
                 disabled={saving}
                 className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
               >
-                {saving ? "Saving…" : "Create Client"}
+                {saving ? t("common.saving") : t("common.create")}
               </button>
             </div>
           </form>

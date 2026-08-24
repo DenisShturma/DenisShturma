@@ -11,6 +11,9 @@ import propertyRoutes from "./routes/property.routes";
 import dealRoutes from "./routes/deal.routes";
 import taskRoutes from "./routes/task.routes";
 import dashboardRoutes from "./routes/dashboard.routes";
+import leaseRoutes from "./routes/lease.routes";
+import utilityBillRoutes from "./routes/utilityBill.routes";
+import documentRoutes from "./routes/document.routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 
 const app = express();
@@ -30,6 +33,9 @@ app.use("/api/properties", propertyRoutes);
 app.use("/api/deals", dealRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/leases", leaseRoutes);
+app.use("/api/utility-bills", utilityBillRoutes);
+app.use("/api/documents", documentRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

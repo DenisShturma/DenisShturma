@@ -32,12 +32,15 @@ CREATE TABLE "Client" (
 -- CreateTable
 CREATE TABLE "Property" (
     "id" TEXT NOT NULL PRIMARY KEY,
+    "referenceCode" TEXT,
     "title" TEXT NOT NULL,
     "description" TEXT,
     "address" TEXT NOT NULL,
     "city" TEXT NOT NULL,
     "state" TEXT,
     "zipCode" TEXT,
+    "latitude" REAL,
+    "longitude" REAL,
     "price" REAL NOT NULL,
     "type" TEXT NOT NULL DEFAULT 'HOUSE',
     "listingType" TEXT NOT NULL DEFAULT 'SALE',
@@ -107,5 +110,79 @@ CREATE TABLE "Activity" (
     CONSTRAINT "Activity_dealId_fkey" FOREIGN KEY ("dealId") REFERENCES "Deal" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 
+-- CreateTable
+CREATE TABLE "Lease" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "code" TEXT,
+    "startDate" DATETIME NOT NULL,
+    "endDate" DATETIME NOT NULL,
+    "rentAmount" REAL NOT NULL,
+    "depositAmount" REAL,
+    "paymentDay" INTEGER NOT NULL DEFAULT 1,
+    "frequency" TEXT NOT NULL DEFAULT 'MONTHLY',
+    "status" TEXT NOT NULL DEFAULT 'ACTIVE',
+    "terms" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    "propertyId" TEXT NOT NULL,
+    "tenantId" TEXT NOT NULL,
+    "agentId" TEXT NOT NULL,
+    CONSTRAINT "Lease_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT "Lease_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Client" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT "Lease_agentId_fkey" FOREIGN KEY ("agentId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
+-- CreateTable
+CREATE TABLE "RentPayment" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "dueDate" DATETIME NOT NULL,
+    "amount" REAL NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "paidDate" DATETIME,
+    "method" TEXT,
+    "periodLabel" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    "leaseId" TEXT NOT NULL,
+    CONSTRAINT "RentPayment_leaseId_fkey" FOREIGN KEY ("leaseId") REFERENCES "Lease" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+-- CreateTable
+CREATE TABLE "UtilityBill" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "type" TEXT NOT NULL DEFAULT 'OTHER',
+    "period" TEXT NOT NULL,
+    "amount" REAL NOT NULL,
+    "dueDate" DATETIME NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'UNPAID',
+    "paidDate" DATETIME,
+    "notes" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    "propertyId" TEXT NOT NULL,
+    CONSTRAINT "UtilityBill_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
+-- CreateTable
+CREATE TABLE "Document" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "title" TEXT NOT NULL,
+    "category" TEXT NOT NULL DEFAULT 'OTHER',
+    "fileName" TEXT NOT NULL,
+    "mimeType" TEXT NOT NULL,
+    "fileData" BLOB NOT NULL,
+    "size" INTEGER NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "propertyId" TEXT,
+    "leaseId" TEXT,
+    "uploadedById" TEXT NOT NULL,
+    CONSTRAINT "Document_propertyId_fkey" FOREIGN KEY ("propertyId") REFERENCES "Property" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT "Document_leaseId_fkey" FOREIGN KEY ("leaseId") REFERENCES "Lease" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT "Document_uploadedById_fkey" FOREIGN KEY ("uploadedById") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Property_referenceCode_key" ON "Property"("referenceCode");

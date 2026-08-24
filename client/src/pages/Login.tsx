@@ -1,9 +1,12 @@
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useLanguage } from "../context/LanguageContext";
+import LanguageSwitcher from "../components/LanguageSwitcher";
 
 export default function Login() {
   const { login } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [email, setEmail] = useState("admin@crm.local");
   const [password, setPassword] = useState("password123");
@@ -25,19 +28,23 @@ export default function Login() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+    <div className="relative flex min-h-screen items-center justify-center bg-slate-50 px-4">
+      <div className="absolute right-4 top-4">
+        <LanguageSwitcher />
+      </div>
+
       <div className="w-full max-w-sm rounded-xl bg-white p-8 shadow-sm ring-1 ring-slate-100">
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-brand-600 font-bold text-white">
             R
           </div>
-          <h1 className="text-xl font-semibold text-slate-800">Welcome back</h1>
-          <p className="text-sm text-slate-400">Sign in to Realty CRM</p>
+          <h1 className="text-xl font-semibold text-slate-800">{t("auth.welcomeBack")}</h1>
+          <p className="text-sm text-slate-400">{t("auth.signInSubtitle")}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-600">Email</label>
+            <label className="mb-1 block text-sm font-medium text-slate-600">{t("auth.email")}</label>
             <input
               type="email"
               required
@@ -47,7 +54,7 @@ export default function Login() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-600">Password</label>
+            <label className="mb-1 block text-sm font-medium text-slate-600">{t("auth.password")}</label>
             <input
               type="password"
               required
@@ -64,19 +71,19 @@ export default function Login() {
             disabled={loading}
             className="w-full rounded-lg bg-brand-600 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
           >
-            {loading ? "Signing in…" : "Sign in"}
+            {loading ? t("auth.signingIn") : t("auth.signIn")}
           </button>
         </form>
 
         <p className="mt-4 text-center text-sm text-slate-500">
-          No account?{" "}
+          {t("auth.noAccount")}{" "}
           <Link to="/register" className="font-medium text-brand-600 hover:underline">
-            Create one
+            {t("auth.createOne")}
           </Link>
         </p>
 
         <p className="mt-3 text-center text-xs text-slate-400">
-          Demo login: admin@crm.local / password123
+          {t("auth.demoLogin")}: admin@crm.local / password123
         </p>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "../api/client";
 import { Client, Task } from "../types";
+import { useLanguage } from "../context/LanguageContext";
 import Modal from "../components/Modal";
 import Badge from "../components/Badge";
 import { formatDate } from "../utils/format";
@@ -8,6 +9,7 @@ import { formatDate } from "../utils/format";
 const EMPTY_FORM = { title: "", description: "", dueDate: "", priority: "MEDIUM", clientId: "" };
 
 export default function Tasks() {
+  const { t, lang } = useLanguage();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [filter, setFilter] = useState<"all" | "open" | "done">("open");
@@ -54,24 +56,30 @@ export default function Tasks() {
     }
   }
 
-  const filtered = tasks.filter((t) => {
-    if (filter === "open") return !t.completed;
-    if (filter === "done") return t.completed;
+  const filtered = tasks.filter((task) => {
+    if (filter === "open") return !task.completed;
+    if (filter === "done") return task.completed;
     return true;
   });
+
+  const FILTER_LABEL: Record<typeof filter, string> = {
+    open: t("tasks.open"),
+    done: t("tasks.done"),
+    all: t("tasks.all"),
+  };
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-800">Tasks</h1>
-          <p className="text-sm text-slate-400">Follow-ups, showings, and reminders</p>
+          <h1 className="text-2xl font-semibold text-slate-800">{t("tasks.title")}</h1>
+          <p className="text-sm text-slate-400">{t("tasks.subtitle")}</p>
         </div>
         <button
           onClick={() => setShowModal(true)}
           className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
         >
-          + New Task
+          + {t("tasks.newTask")}
         </button>
       </div>
 
@@ -80,11 +88,11 @@ export default function Tasks() {
           <button
             key={f}
             onClick={() => setFilter(f)}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium capitalize ${
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
               filter === f ? "bg-brand-600 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"
             }`}
           >
-            {f}
+            {FILTER_LABEL[f]}
           </button>
         ))}
       </div>
@@ -106,25 +114,25 @@ export default function Tasks() {
                 {task.title}
               </p>
               <p className="text-xs text-slate-400">
-                {task.client?.name || task.deal?.title || "General"}
+                {task.client?.name || task.deal?.title || t("tasks.generalTask")}
                 {task.description && ` · ${task.description}`}
               </p>
             </div>
             <Badge value={task.priority} />
-            <span className="w-20 shrink-0 text-right text-xs text-slate-400">{formatDate(task.dueDate)}</span>
+            <span className="w-20 shrink-0 text-right text-xs text-slate-400">{formatDate(task.dueDate, lang)}</span>
             <button onClick={() => handleDelete(task.id)} className="text-xs font-medium text-rose-500 hover:underline">
-              Delete
+              {t("common.delete")}
             </button>
           </div>
         ))}
-        {filtered.length === 0 && <p className="text-sm text-slate-400">No tasks here.</p>}
+        {filtered.length === 0 && <p className="text-sm text-slate-400">{t("tasks.noTasks")}</p>}
       </div>
 
       {showModal && (
-        <Modal title="New Task" onClose={() => setShowModal(false)}>
+        <Modal title={t("tasks.newTask")} onClose={() => setShowModal(false)}>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-600">Title</label>
+              <label className="mb-1 block text-sm font-medium text-slate-600">{t("tasks.taskTitle")}</label>
               <input
                 required
                 value={form.title}
@@ -133,7 +141,7 @@ export default function Tasks() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-600">Description</label>
+              <label className="mb-1 block text-sm font-medium text-slate-600">{t("tasks.description")}</label>
               <textarea
                 rows={2}
                 value={form.description}
@@ -143,7 +151,7 @@ export default function Tasks() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-600">Due date</label>
+                <label className="mb-1 block text-sm font-medium text-slate-600">{t("tasks.dueDate")}</label>
                 <input
                   type="date"
                   value={form.dueDate}
@@ -152,7 +160,7 @@ export default function Tasks() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-600">Priority</label>
+                <label className="mb-1 block text-sm font-medium text-slate-600">{t("tasks.priority")}</label>
                 <select
                   value={form.priority}
                   onChange={(e) => setForm({ ...form, priority: e.target.value })}
@@ -167,13 +175,13 @@ export default function Tasks() {
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-600">Related client (optional)</label>
+              <label className="mb-1 block text-sm font-medium text-slate-600">{t("tasks.relatedClient")}</label>
               <select
                 value={form.clientId}
                 onChange={(e) => setForm({ ...form, clientId: e.target.value })}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
-                <option value="">None</option>
+                <option value="">{t("common.none")}</option>
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -188,14 +196,14 @@ export default function Tasks() {
                 onClick={() => setShowModal(false)}
                 className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 type="submit"
                 disabled={saving}
                 className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
               >
-                {saving ? "Saving…" : "Create Task"}
+                {saving ? t("common.saving") : t("common.create")}
               </button>
             </div>
           </form>
