@@ -56,9 +56,15 @@ export default function ClientDetail() {
             <p className="text-sm text-slate-400">
               {client.email || t("clients.noEmail")} · {client.phone || t("clients.noPhone")}
             </p>
-            <div className="mt-2 flex gap-2">
+            <div className="mt-2 flex items-center gap-2">
               <Badge value={client.type} />
               <Badge value={client.status} />
+              <Link
+                to={`/clients/${client.id}/portfolio`}
+                className="text-sm font-medium text-brand-600 hover:underline"
+              >
+                {t("portfolio.viewPortfolio")}
+              </Link>
             </div>
           </div>
         </div>

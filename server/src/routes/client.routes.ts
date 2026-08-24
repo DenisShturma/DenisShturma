@@ -44,7 +44,13 @@ router.get(
       },
       include: {
         agent: { select: { id: true, name: true, avatarColor: true } },
-        _count: { select: { deals: true, tasks: true } },
+        _count: { select: { deals: true, tasks: true, leases: true } },
+        // Enough lease detail to show a tenant's unit count and combined rent
+        // straight in the list, without a per-row follow-up request.
+        leases: {
+          where: { status: "ACTIVE" },
+          select: { id: true, rentAmount: true, property: { select: { id: true, referenceCode: true, title: true } } },
+        },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -102,6 +108,96 @@ router.delete(
   asyncHandler(async (req, res) => {
     await prisma.client.delete({ where: { id: req.params.id } });
     res.status(204).send();
+  })
+);
+
+/**
+ * Everything one client currently rents, rolled up.
+ *
+ * Tenants routinely hold several leases at once, so this returns the whole
+ * set with per-lease payment progress plus portfolio-level totals: combined
+ * monthly rent, lifetime paid, what is still outstanding, and the utility
+ * bills attached to the units they occupy.
+ */
+router.get(
+  "/:id/portfolio",
+  asyncHandler(async (req, res) => {
+    const client = await prisma.client.findUniqueOrThrow({
+      where: { id: req.params.id },
+      select: { id: true, name: true, email: true, phone: true, type: true, status: true },
+    });
+
+    const leases = await prisma.lease.findMany({
+      where: { tenantId: req.params.id },
+      include: {
+        property: {
+          select: {
+            id: true,
+            referenceCode: true,
+            title: true,
+            address: true,
+            city: true,
+            type: true,
+            latitude: true,
+            longitude: true,
+          },
+        },
+        payments: { orderBy: { dueDate: "asc" } },
+      },
+      orderBy: { startDate: "desc" },
+    });
+
+    const propertyIds = leases.map((lease) => lease.propertyId);
+    const utilityBills = propertyIds.length
+      ? await prisma.utilityBill.findMany({
+          where: { propertyId: { in: propertyIds } },
+          include: { property: { select: { id: true, title: true, referenceCode: true } } },
+          orderBy: { dueDate: "desc" },
+        })
+      : [];
+
+    const activeLeases = leases.filter((lease) => lease.status === "ACTIVE");
+    const allPayments = leases.flatMap((lease) => lease.payments);
+
+    const totalPaid = allPayments.filter((p) => p.status === "PAID").reduce((sum, p) => sum + p.amount, 0);
+    const outstanding = allPayments
+      .filter((p) => p.status !== "PAID")
+      .reduce((sum, p) => sum + p.amount, 0);
+    const overduePayments = allPayments.filter((p) => p.status === "OVERDUE" || (p.status !== "PAID" && p.dueDate < new Date()));
+    const utilityOutstanding = utilityBills
+      .filter((bill) => bill.status !== "PAID")
+      .reduce((sum, bill) => sum + bill.amount, 0);
+
+    // Per-lease progress so the UI can show a collection bar per unit.
+    const leaseSummaries = leases.map((lease) => {
+      const paid = lease.payments.filter((p) => p.status === "PAID");
+      const due = lease.payments.filter((p) => p.status !== "PAID");
+      return {
+        ...lease,
+        paidCount: paid.length,
+        totalCount: lease.payments.length,
+        paidAmount: paid.reduce((sum, p) => sum + p.amount, 0),
+        outstandingAmount: due.reduce((sum, p) => sum + p.amount, 0),
+      };
+    });
+
+    res.json({
+      client,
+      leases: leaseSummaries,
+      utilityBills,
+      totals: {
+        propertyCount: new Set(propertyIds).size,
+        activeLeaseCount: activeLeases.length,
+        totalLeaseCount: leases.length,
+        monthlyRent: activeLeases.reduce((sum, lease) => sum + lease.rentAmount, 0),
+        totalPaid,
+        outstanding,
+        overdueCount: overduePayments.length,
+        overdueAmount: overduePayments.reduce((sum, p) => sum + p.amount, 0),
+        utilityOutstanding,
+        depositsHeld: activeLeases.reduce((sum, lease) => sum + (lease.depositAmount ?? 0), 0),
+      },
+    });
   })
 );
 

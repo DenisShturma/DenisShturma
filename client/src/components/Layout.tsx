@@ -11,6 +11,7 @@ export default function Layout() {
 
   const NAV_ITEMS = [
     { to: "/", label: t("nav.dashboard"), icon: "📊", end: true },
+    { to: "/statistics", label: t("nav.statistics"), icon: "📈" },
     { to: "/properties", label: t("nav.properties"), icon: "🏠" },
     { to: "/map", label: t("nav.map"), icon: "🗺️" },
     { to: "/leases", label: t("nav.leases"), icon: "📄" },
@@ -18,6 +19,11 @@ export default function Layout() {
     { to: "/clients", label: t("nav.clients"), icon: "👥" },
     { to: "/deals", label: t("nav.deals"), icon: "🤝" },
     { to: "/tasks", label: t("nav.tasks"), icon: "✅" },
+  ];
+
+  const ADMIN_NAV_ITEMS = [
+    { to: "/providers", label: t("nav.providers"), icon: "🔌" },
+    { to: "/settings", label: t("nav.settings"), icon: "⚙️" },
   ];
 
   return (
@@ -47,6 +53,24 @@ export default function Layout() {
               {item.label}
             </NavLink>
           ))}
+
+          <div className="!mt-4 border-t border-slate-100 pt-3">
+            {ADMIN_NAV_ITEMS.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) =>
+                  clsx(
+                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                    isActive ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-100"
+                  )
+                }
+              >
+                <span>{item.icon}</span>
+                {item.label}
+              </NavLink>
+            ))}
+          </div>
         </nav>
 
         <div className="border-t border-slate-100 p-4">

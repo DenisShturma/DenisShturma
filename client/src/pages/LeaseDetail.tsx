@@ -1,19 +1,23 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import { Lease } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 import Badge from "../components/Badge";
 import DocumentList from "../components/DocumentList";
+import PaymentPanel from "../components/PaymentPanel";
 import { formatCurrency, formatDate } from "../utils/format";
+
+type LeaseResponse = Lease & { confirmationsRequired: number };
 
 export default function LeaseDetail() {
   const { id } = useParams();
   const { t, lang } = useLanguage();
-  const [lease, setLease] = useState<Lease | null>(null);
+  const [lease, setLease] = useState<LeaseResponse | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
 
   async function load() {
-    const res = await api.get<Lease>(`/leases/${id}`);
+    const res = await api.get<LeaseResponse>(`/leases/${id}`);
     setLease(res.data);
   }
 
@@ -21,11 +25,6 @@ export default function LeaseDetail() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-
-  async function markPaid(paymentId: string) {
-    await api.patch(`/leases/${id}/payments/${paymentId}`, { status: "PAID", method: "BANK_TRANSFER" });
-    load();
-  }
 
   if (!lease) return <p className="text-slate-400">{t("common.loading")}</p>;
 
@@ -42,7 +41,9 @@ export default function LeaseDetail() {
             <p className="text-sm text-slate-400">
               {lease.property?.title} — {lease.property?.address}
             </p>
-            <p className="text-sm text-slate-500">{lease.tenant?.name}</p>
+            <Link to={`/clients/${lease.tenantId}/portfolio`} className="text-sm text-brand-600 hover:underline">
+              {lease.tenant?.name} · {t("portfolio.viewPortfolio")}
+            </Link>
             <div className="mt-2 flex gap-2">
               <Badge value={lease.status} />
               <Badge value={lease.frequency} />
@@ -78,26 +79,53 @@ export default function LeaseDetail() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {lease.payments?.map((p) => (
-                  <tr key={p.id}>
-                    <td className="py-2 pr-4 text-slate-600">{p.periodLabel}</td>
-                    <td className="py-2 pr-4 text-slate-600">{formatDate(p.dueDate, lang)}</td>
-                    <td className="py-2 pr-4 font-medium text-slate-700">{formatCurrency(p.amount, lang)}</td>
-                    <td className="py-2 pr-4">
-                      <Badge value={p.status} />
-                    </td>
-                    <td className="py-2 text-right">
-                      {p.status !== "PAID" && (
-                        <button
-                          onClick={() => markPaid(p.id)}
-                          className="text-xs font-medium text-brand-600 hover:underline"
-                        >
-                          {t("common.markPaid")}
-                        </button>
+                {lease.payments?.map((payment) => {
+                  const isOpen = expanded === payment.id;
+                  const confirmCount = payment.confirmations?.length ?? 0;
+                  return (
+                    <Fragment key={payment.id}>
+                      <tr>
+                        <td className="py-2 pr-4 text-slate-600">{payment.periodLabel}</td>
+                        <td className="py-2 pr-4 text-slate-600">{formatDate(payment.dueDate, lang)}</td>
+                        <td className="py-2 pr-4 font-medium text-slate-700">{formatCurrency(payment.amount, lang)}</td>
+                        <td className="py-2 pr-4">
+                          <div className="flex items-center gap-2">
+                            <Badge value={payment.status} />
+                            {payment.status !== "PAID" && confirmCount > 0 && (
+                              <span className="text-xs text-slate-400">
+                                {confirmCount}/{lease.confirmationsRequired}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-2 text-right">
+                          <button
+                            onClick={() => setExpanded(isOpen ? null : payment.id)}
+                            className="text-xs font-medium text-brand-600 hover:underline"
+                          >
+                            {isOpen ? t("common.close") : t("payments.managePayment")}
+                          </button>
+                        </td>
+                      </tr>
+                      {isOpen && (
+                        <tr>
+                          <td colSpan={5} className="pb-4">
+                            <PaymentPanel
+                              kind="rent"
+                              leaseId={lease.id}
+                              paymentId={payment.id}
+                              status={payment.status}
+                              proofs={payment.proofs ?? []}
+                              confirmations={payment.confirmations ?? []}
+                              confirmationsRequired={lease.confirmationsRequired}
+                              onChange={load}
+                            />
+                          </td>
+                        </tr>
                       )}
-                    </td>
-                  </tr>
-                ))}
+                    </Fragment>
+                  );
+                })}
                 {(!lease.payments || lease.payments.length === 0) && (
                   <tr>
                     <td colSpan={5} className="py-4 text-center text-slate-400">

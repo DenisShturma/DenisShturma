@@ -122,6 +122,7 @@ export default function Clients() {
               <th className="px-5 py-3">{t("clients.client")}</th>
               <th className="px-5 py-3">{t("clients.type")}</th>
               <th className="px-5 py-3">{t("clients.status")}</th>
+              <th className="px-5 py-3">{t("portfolio.unitsRented")}</th>
               <th className="px-5 py-3">{t("clients.budget")}</th>
               <th className="px-5 py-3">{t("clients.agent")}</th>
               <th className="px-5 py-3"></th>
@@ -141,6 +142,26 @@ export default function Clients() {
                 </td>
                 <td className="px-5 py-3">
                   <Badge value={client.status} />
+                </td>
+                <td className="px-5 py-3">
+                  {client.leases && client.leases.length > 0 ? (
+                    <Link
+                      to={`/clients/${client.id}/portfolio`}
+                      className="text-sm font-medium text-brand-600 hover:underline"
+                      title={client.leases.map((l) => l.property.referenceCode).join(", ")}
+                    >
+                      {client.leases.length}{" "}
+                      {client.leases.length === 1 ? t("portfolio.unit") : t("portfolio.units_plural")}
+                      <span className="ml-1 text-xs font-normal text-slate-400">
+                        {formatCurrency(
+                          client.leases.reduce((sum, l) => sum + l.rentAmount, 0),
+                          lang
+                        )}
+                      </span>
+                    </Link>
+                  ) : (
+                    <span className="text-sm text-slate-400">—</span>
+                  )}
                 </td>
                 <td className="px-5 py-3 text-slate-600">
                   {client.budgetMin || client.budgetMax
@@ -162,7 +183,7 @@ export default function Clients() {
             ))}
             {clients.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-5 py-6 text-center text-slate-400">
+                <td colSpan={7} className="px-5 py-6 text-center text-slate-400">
                   {t("clients.noClients")}
                 </td>
               </tr>

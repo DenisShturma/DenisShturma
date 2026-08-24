@@ -4,6 +4,8 @@ import { prisma } from "../lib/prisma";
 import { asyncHandler } from "../utils/asyncHandler";
 import { requireAuth } from "../middleware/auth";
 import { ApiError } from "../middleware/errorHandler";
+import { confirmPayment, rejectPayment } from "../lib/paymentConfirmation";
+import { getSettings } from "../lib/settings";
 
 const router = Router();
 router.use(requireAuth);
@@ -73,17 +75,39 @@ router.get(
 router.get(
   "/:id",
   asyncHandler(async (req, res) => {
-    const lease = await prisma.lease.findUniqueOrThrow({
-      where: { id: req.params.id },
-      include: {
-        property: true,
-        tenant: true,
-        agent: { select: { id: true, name: true, avatarColor: true } },
-        payments: { orderBy: { dueDate: "asc" } },
-        documents: { select: { id: true, title: true, category: true, fileName: true, size: true, createdAt: true } },
-      },
-    });
-    res.json(lease);
+    const [lease, settings] = await Promise.all([
+      prisma.lease.findUniqueOrThrow({
+        where: { id: req.params.id },
+        include: {
+          property: true,
+          tenant: true,
+          agent: { select: { id: true, name: true, avatarColor: true } },
+          payments: {
+            orderBy: { dueDate: "asc" },
+            include: {
+              proofs: {
+                select: {
+                  id: true,
+                  title: true,
+                  fileName: true,
+                  mimeType: true,
+                  size: true,
+                  createdAt: true,
+                  uploadedById: true,
+                },
+              },
+              confirmations: {
+                include: { confirmedBy: { select: { id: true, name: true, avatarColor: true } } },
+                orderBy: { createdAt: "asc" },
+              },
+            },
+          },
+          documents: { select: { id: true, title: true, category: true, fileName: true, size: true, createdAt: true } },
+        },
+      }),
+      getSettings(),
+    ]);
+    res.json({ ...lease, confirmationsRequired: settings.paymentConfirmationsRequired });
   })
 );
 
@@ -162,24 +186,45 @@ router.delete(
   })
 );
 
-// Rent payment actions, nested under a lease.
+// --- Rent payment actions, nested under a lease ----------------------------
+
+// Records the payment method / marks a payment overdue. Moving a payment to
+// PAID goes through the proof + confirmation flow below, not this endpoint.
 router.patch(
   "/:leaseId/payments/:paymentId",
   asyncHandler(async (req, res) => {
     const schema = z.object({
-      status: z.enum(["PENDING", "PAID", "OVERDUE"]),
+      status: z.enum(["PENDING", "OVERDUE"]).optional(),
       method: z.enum(["CASH", "BANK_TRANSFER", "CARD", "OTHER"]).optional(),
     });
-    const { status, method } = schema.parse(req.body);
+    const data = schema.parse(req.body);
 
     const payment = await prisma.rentPayment.update({
       where: { id: req.params.paymentId },
-      data: {
-        status,
-        method,
-        paidDate: status === "PAID" ? new Date() : null,
-      },
+      data,
     });
+    res.json(payment);
+  })
+);
+
+router.post(
+  "/:leaseId/payments/:paymentId/confirm",
+  asyncHandler(async (req, res) => {
+    const { note } = z.object({ note: z.string().optional() }).parse(req.body ?? {});
+    const result = await confirmPayment({
+      kind: "rent",
+      id: req.params.paymentId,
+      userId: req.user!.userId,
+      note,
+    });
+    res.json(result);
+  })
+);
+
+router.post(
+  "/:leaseId/payments/:paymentId/reject",
+  asyncHandler(async (req, res) => {
+    const payment = await rejectPayment("rent", req.params.paymentId);
     res.json(payment);
   })
 );

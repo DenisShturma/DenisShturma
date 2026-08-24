@@ -24,10 +24,12 @@ datasource db {
 //   TaskPriority: LOW | MEDIUM | HIGH
 //   LeaseStatus: PENDING | ACTIVE | EXPIRED | TERMINATED
 //   LeaseFrequency: MONTHLY | QUARTERLY | YEARLY
-//   PaymentStatus: PENDING | PAID | OVERDUE
+//   PaymentStatus: PENDING | AWAITING_CONFIRMATION | PAID | OVERDUE
 //   PaymentMethod: CASH | BANK_TRANSFER | CARD | OTHER
 //   UtilityType: ELECTRICITY | WATER | GAS | HEATING | INTERNET | TRASH | OTHER
-//   DocumentCategory: CONTRACT | ID | INSURANCE | INSPECTION | INVOICE | OTHER
+//   UtilityBillStatus: UNPAID | AWAITING_CONFIRMATION | PAID | OVERDUE
+//   DocumentCategory: CONTRACT | ID | INSURANCE | INSPECTION | INVOICE | PAYMENT_PROOF | OTHER
+//   TariffCalcType: PER_UNIT | FIXED | PERCENT
 
 model User {
   id           String   @id @default(cuid())
@@ -40,13 +42,14 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  clients    Client[]
-  properties Property[]
-  deals      Deal[]
-  tasks      Task[]
-  activities Activity[]
-  leases     Lease[]
-  documents  Document[]
+  clients       Client[]
+  properties    Property[]
+  deals         Deal[]
+  tasks         Task[]
+  activities    Activity[]
+  leases        Lease[]
+  documents     Document[]
+  confirmations PaymentConfirmation[]
 }
 
 model Client {
@@ -204,27 +207,127 @@ model RentPayment {
   paidDate    DateTime?
   method      String?
   periodLabel String?
+  // Set when a tenant/agent submits proof; cleared if the proof is rejected.
+  submittedAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   lease   Lease  @relation(fields: [leaseId], references: [id], onDelete: Cascade)
   leaseId String
+
+  proofs        Document[]
+  confirmations PaymentConfirmation[]
 }
 
 model UtilityBill {
-  id         String    @id @default(cuid())
-  type       String    @default("OTHER")
-  period     String    // "2026-08"
-  amount     Float
-  dueDate    DateTime
-  status     String    @default("UNPAID")
-  paidDate   DateTime?
-  notes      String?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id      String @id @default(cuid())
+  type    String @default("OTHER")
+  period  String // "2026-08"
+  // amount is the computed grand total of all lines (or a manual figure when
+  // no provider tariff is attached).
+  amount  Float
+  dueDate DateTime
+  status  String    @default("UNPAID")
+  paidDate DateTime?
+  notes    String?
+  // Meter readings — consumption drives PER_UNIT tariff components.
+  previousReading Float?
+  currentReading  Float?
+  consumption     Float?
+  submittedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   property   Property @relation(fields: [propertyId], references: [id])
   propertyId String
+
+  provider   UtilityProvider? @relation(fields: [providerId], references: [id])
+  providerId String?
+
+  lines         UtilityBillLine[]
+  proofs        Document[]
+  confirmations PaymentConfirmation[]
+}
+
+// A utility company. Each provider owns an ordered set of tariff components
+// that together define how a bill total is calculated.
+model UtilityProvider {
+  id            String   @id @default(cuid())
+  name          String
+  type          String   @default("OTHER")
+  accountNumber String?
+  contactPhone  String?
+  contactEmail  String?
+  website       String?
+  unitLabel     String   @default("unit") // kWh, m³, GJ…
+  active        Boolean  @default(true)
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  components TariffComponent[]
+  bills      UtilityBill[]
+}
+
+// One line of a provider's pricing formula, e.g. "Energy" at 0.12/kWh,
+// "Delivery" at 0.04/kWh, "Fixed fee" at 5.00, "Commission" at 2%.
+model TariffComponent {
+  id        String   @id @default(cuid())
+  name      String
+  nameRu    String?
+  calcType  String   @default("PER_UNIT") // PER_UNIT | FIXED | PERCENT
+  rate      Float
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  provider   UtilityProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  providerId String
+}
+
+// Frozen snapshot of a tariff component as applied to one bill, so historical
+// bills stay correct after a provider changes its rates.
+model UtilityBillLine {
+  id        String @id @default(cuid())
+  name      String
+  nameRu    String?
+  calcType  String
+  rate      Float
+  quantity  Float? // units for PER_UNIT, base amount for PERCENT
+  amount    Float
+  sortOrder Int    @default(0)
+
+  bill   UtilityBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+  billId String
+}
+
+// A single company account signing off on a submitted payment proof. A payment
+// is only marked PAID once it collects the configured number of distinct
+// confirmations (default 2 — see the paymentConfirmationsRequired setting).
+model PaymentConfirmation {
+  id        String   @id @default(cuid())
+  note      String?
+  createdAt DateTime @default(now())
+
+  confirmedBy   User   @relation(fields: [confirmedById], references: [id])
+  confirmedById String
+
+  rentPayment   RentPayment? @relation(fields: [rentPaymentId], references: [id], onDelete: Cascade)
+  rentPaymentId String?
+
+  utilityBill   UtilityBill? @relation(fields: [utilityBillId], references: [id], onDelete: Cascade)
+  utilityBillId String?
+
+  @@unique([rentPaymentId, confirmedById])
+  @@unique([utilityBillId, confirmedById])
+}
+
+// Key/value application settings, JSON-encoded values. Admin-editable.
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }
 
 model Document {
@@ -242,6 +345,14 @@ model Document {
 
   lease   Lease?  @relation(fields: [leaseId], references: [id])
   leaseId String?
+
+  // When set, this document is the proof of payment for that rent
+  // installment or utility bill.
+  rentPayment   RentPayment? @relation(fields: [rentPaymentId], references: [id], onDelete: Cascade)
+  rentPaymentId String?
+
+  utilityBill   UtilityBill? @relation(fields: [utilityBillId], references: [id], onDelete: Cascade)
+  utilityBillId String?
 
   uploadedBy   User   @relation(fields: [uploadedById], references: [id])
   uploadedById String

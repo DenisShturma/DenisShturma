@@ -2,12 +2,20 @@ import { Language } from "../i18n/translations";
 
 const LOCALE: Record<Language, string> = { en: "en-US", ru: "ru-RU" };
 
+/**
+ * Money formatter. Whole amounts print without decimals (rent, deposits),
+ * but anything with a fractional part keeps its cents — utility tariff lines
+ * are routinely sub-dollar, and rounding them to 0 dp made a $0.41 commission
+ * read as "$0".
+ */
 export function formatCurrency(value: number | null | undefined, lang: Language = "en"): string {
   if (value === null || value === undefined) return "—";
+  const hasCents = Math.abs(value % 1) > 0.0001;
   return new Intl.NumberFormat(LOCALE[lang], {
     style: "currency",
     currency: "USD",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: hasCents ? 2 : 0,
+    maximumFractionDigits: hasCents ? 2 : 0,
   }).format(value);
 }
 

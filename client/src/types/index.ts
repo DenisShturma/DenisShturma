@@ -27,10 +27,11 @@ export interface Client {
   agentId: string;
   agent?: { id: string; name: string; avatarColor: string };
   createdAt: string;
-  _count?: { deals: number; tasks: number };
+  _count?: { deals: number; tasks: number; leases: number };
   deals?: Deal[];
   tasks?: Task[];
   activities?: Activity[];
+  leases?: { id: string; rentAmount: number; property: { id: string; referenceCode?: string | null; title: string } }[];
 }
 
 export type PropertyType = "HOUSE" | "APARTMENT" | "CONDO" | "TOWNHOUSE" | "LAND" | "COMMERCIAL";
@@ -143,8 +144,16 @@ export interface Activity {
 
 export type LeaseStatus = "PENDING" | "ACTIVE" | "EXPIRED" | "TERMINATED";
 export type LeaseFrequency = "MONTHLY" | "QUARTERLY" | "YEARLY";
-export type PaymentStatus = "PENDING" | "PAID" | "OVERDUE";
+export type PaymentStatus = "PENDING" | "AWAITING_CONFIRMATION" | "PAID" | "OVERDUE";
 export type PaymentMethod = "CASH" | "BANK_TRANSFER" | "CARD" | "OTHER";
+
+export interface PaymentConfirmationRecord {
+  id: string;
+  note?: string | null;
+  createdAt: string;
+  confirmedById: string;
+  confirmedBy?: { id: string; name: string; avatarColor: string };
+}
 
 export interface RentPayment {
   id: string;
@@ -154,7 +163,10 @@ export interface RentPayment {
   paidDate?: string | null;
   method?: PaymentMethod | null;
   periodLabel?: string | null;
+  submittedAt?: string | null;
   leaseId: string;
+  proofs?: DocumentMeta[];
+  confirmations?: PaymentConfirmationRecord[];
 }
 
 export interface Lease {
@@ -181,7 +193,45 @@ export interface Lease {
 }
 
 export type UtilityType = "ELECTRICITY" | "WATER" | "GAS" | "HEATING" | "INTERNET" | "TRASH" | "OTHER";
-export type UtilityStatus = "UNPAID" | "PAID" | "OVERDUE";
+export type UtilityStatus = "UNPAID" | "AWAITING_CONFIRMATION" | "PAID" | "OVERDUE";
+export type TariffCalcType = "PER_UNIT" | "FIXED" | "PERCENT";
+
+export interface TariffComponent {
+  id: string;
+  name: string;
+  nameRu?: string | null;
+  calcType: TariffCalcType;
+  rate: number;
+  sortOrder: number;
+  active: boolean;
+  providerId: string;
+}
+
+export interface UtilityProvider {
+  id: string;
+  name: string;
+  type: UtilityType;
+  accountNumber?: string | null;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
+  website?: string | null;
+  unitLabel: string;
+  active: boolean;
+  notes?: string | null;
+  components: TariffComponent[];
+  _count?: { bills: number };
+}
+
+export interface UtilityBillLine {
+  id: string;
+  name: string;
+  nameRu?: string | null;
+  calcType: TariffCalcType;
+  rate: number;
+  quantity?: number | null;
+  amount: number;
+  sortOrder: number;
+}
 
 export interface UtilityBill {
   id: string;
@@ -192,11 +242,96 @@ export interface UtilityBill {
   status: UtilityStatus;
   paidDate?: string | null;
   notes?: string | null;
+  previousReading?: number | null;
+  currentReading?: number | null;
+  consumption?: number | null;
+  submittedAt?: string | null;
   propertyId: string;
   property?: { id: string; title: string; address: string; referenceCode?: string | null };
+  providerId?: string | null;
+  provider?: { id: string; name: string; unitLabel: string; type: UtilityType } | null;
+  lines?: UtilityBillLine[];
+  proofs?: DocumentMeta[];
+  confirmations?: PaymentConfirmationRecord[];
 }
 
-export type DocumentCategory = "CONTRACT" | "ID" | "INSURANCE" | "INSPECTION" | "INVOICE" | "OTHER";
+export interface TariffPreview {
+  lines: Omit<UtilityBillLine, "id">[];
+  total: number;
+  unitLabel: string;
+}
+
+export interface AppSettings {
+  companyName: string;
+  companyEmail: string;
+  companyPhone: string;
+  currency: string;
+  defaultLanguage: string;
+  paymentConfirmationsRequired: number;
+  requireProofForPayment: boolean;
+  allowSelfConfirmation: boolean;
+  defaultPaymentDay: number;
+  lateFeePercent: number;
+  leaseExpiryWarningDays: number;
+}
+
+export interface ClientPortfolio {
+  client: { id: string; name: string; email?: string | null; phone?: string | null; type: ClientType; status: ClientStatus };
+  leases: (Lease & {
+    property: { id: string; referenceCode?: string | null; title: string; address: string; city: string; type: PropertyType };
+    paidCount: number;
+    totalCount: number;
+    paidAmount: number;
+    outstandingAmount: number;
+  })[];
+  utilityBills: UtilityBill[];
+  totals: {
+    propertyCount: number;
+    activeLeaseCount: number;
+    totalLeaseCount: number;
+    monthlyRent: number;
+    totalPaid: number;
+    outstanding: number;
+    overdueCount: number;
+    overdueAmount: number;
+    utilityOutstanding: number;
+    depositsHeld: number;
+  };
+}
+
+export interface Statistics {
+  occupancy: { rate: number; occupied: number; vacant: number; totalRentable: number; totalProperties: number };
+  revenue: {
+    monthly: { month: string; billed: number; collected: number; outstanding: number }[];
+    totalBilled: number;
+    totalCollected: number;
+    collectionRate: number;
+    contractedMonthlyRent: number;
+    averageRent: number;
+  };
+  aging: { current: number; days1to30: number; days31to60: number; days60plus: number };
+  utilityByType: { type: UtilityType; total: number; unpaid: number; count: number }[];
+  portfolio: {
+    byType: { type: PropertyType; count: number; rentTotal: number }[];
+    byStatus: { status: PropertyStatus; count: number }[];
+  };
+  tenants: {
+    total: number;
+    activeLeases: number;
+    multiUnitTenants: number;
+    expiringIn30Days: number;
+    bySource: { source: string; count: number }[];
+  };
+}
+
+export type DocumentCategory =
+  | "CONTRACT"
+  | "ID"
+  | "INSURANCE"
+  | "INSPECTION"
+  | "INVOICE"
+  | "PAYMENT_PROOF"
+  | "OTHER";
 
 export interface DocumentMeta {
   id: string;
@@ -208,6 +343,9 @@ export interface DocumentMeta {
   createdAt: string;
   propertyId?: string | null;
   leaseId?: string | null;
+  rentPaymentId?: string | null;
+  utilityBillId?: string | null;
+  uploadedById?: string;
   uploadedBy?: { name: string };
 }
 

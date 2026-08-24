@@ -19,15 +19,34 @@ English and Russian, built to stay usable with 100+ properties.
   every screen, form, and status label. Currency and dates format per locale.
 - **Clients**: leads/tenants/landlords with status, budget, source tracking,
   and a per-client activity timeline (calls, emails, meetings, showings, notes).
+- **Tenant portfolios**: tenants routinely hold several leases at once, so
+  each client has a portfolio view rolling up every unit they rent —
+  combined monthly rent, lifetime paid, outstanding and overdue balances,
+  deposits held, per-unit payment progress, and the utility bills across all
+  their units. The clients list shows the unit count inline.
 - **Properties**: a paginated (server-side) portfolio view with a reference
   code per unit, search/filters, and a table or grid layout — built to stay
   fast at 100+ listings. Each property has its own detail page.
 - **Leases**: contracts with term dates, rent amount, deposit, frequency,
   and payment day. Creating a lease auto-generates its full rent payment
   schedule; each payment can be marked paid with a method and date.
-- **Utility billing**: issue bills per property (electricity, water, gas,
-  heating, internet, trash), track due dates, and mark them paid. A running
-  outstanding total and overdue count on the Utilities page.
+- **Utility providers with adjustable formulas**: each utility company owns
+  an ordered tariff made of components — per-unit (energy at 0.128/kWh,
+  delivery at 0.042/kWh), fixed (a standing metering fee), and percent (a 2%
+  service commission). Percent components apply to the running subtotal of
+  everything above them, so ordering is meaningful and a commission can be
+  scoped to exactly the charges it should cover. Rates are editable in the UI
+  with a live preview.
+- **Utility billing**: enter meter readings and the bill total is computed
+  from the provider's formula, with the full line-item breakdown frozen onto
+  the bill so historical bills stay correct after rates change. Bills without
+  a provider still accept a manual amount.
+- **Proof of payment with dual confirmation**: a rent installment or utility
+  bill cannot be marked paid by one click. A receipt or screenshot must be
+  uploaded, which moves the payment to *Awaiting confirmation*; it only flips
+  to *Paid* once N distinct company accounts sign off (default 2, adjustable).
+  The account that uploaded the proof cannot self-approve, nobody can confirm
+  twice, and any reviewer can reject to withdraw all sign-offs and reset.
 - **Documents**: upload files (contracts, ID, insurance, inspections,
   invoices) against a property or a lease, and download or delete them —
   stored in the database, no external storage needed.
@@ -42,6 +61,12 @@ English and Russian, built to stay usable with 100+ properties.
 - **Dashboard**: monthly rent revenue, active lease count, overdue rent
   payments, overdue utility bills, leases expiring in the next 30 days,
   plus the original pipeline/task/activity metrics.
+- **Statistics**: occupancy rate, collection rate, billed-vs-collected by
+  month, receivables aging (current / 1–30 / 31–60 / 60+ days late), utility
+  spend by type, portfolio mix, multi-unit tenant count, and client sources.
+- **Settings** (admin): company details, currency, and the payment controls —
+  how many confirmations a payment needs, whether proof is mandatory, and
+  whether self-confirmation is allowed — plus operational defaults.
 
 ## Getting started
 
@@ -56,8 +81,9 @@ npm run seed        # creates a realistic demo portfolio (32 units, leases, bill
 npm run dev          # http://localhost:4000
 ```
 
-Demo login (from the seed script): `admin@crm.local` / `password123`
-(also `agent@crm.local` / `password123`).
+Demo logins (all `password123`): `admin@crm.local`, `agent@crm.local`,
+`accountant@crm.local`. Three accounts exist so the two-signature payment
+confirmation flow can be exercised end to end.
 
 ### 2. Client
 
@@ -116,10 +142,19 @@ All routes below (except `/api/auth/*`) require `Authorization: Bearer <token>`.
 - `GET|POST /api/clients`, `GET|PUT|DELETE /api/clients/:id`, `POST /api/clients/:id/activities`
 - `GET|POST /api/properties` (paginated: `?page&pageSize&search&status&type…`),
   `GET|PUT|DELETE /api/properties/:id`, `GET /api/properties/map` (lightweight feed for the map)
+- `GET /api/clients/:id/portfolio` (every unit a tenant rents, with totals)
 - `GET|POST /api/leases`, `GET|PUT|DELETE /api/leases/:id`,
-  `PATCH /api/leases/:leaseId/payments/:paymentId` (mark a rent payment paid/pending/overdue)
-- `GET|POST /api/utility-bills`, `PUT|DELETE /api/utility-bills/:id`, `PATCH /api/utility-bills/:id/pay`
-- `GET|POST /api/documents` (multipart upload), `GET /api/documents/:id/file`, `DELETE /api/documents/:id`
+  `PATCH /api/leases/:leaseId/payments/:paymentId` (method / overdue flag),
+  `POST /api/leases/:leaseId/payments/:paymentId/confirm` and `/reject`
+- `GET|POST /api/utility-bills`, `PUT|DELETE /api/utility-bills/:id`,
+  `POST /api/utility-bills/:id/confirm` and `/reject`
+- `GET|POST /api/providers`, `GET|PUT|DELETE /api/providers/:id`,
+  `GET /api/providers/:id/preview?consumption=N` (live tariff calculation),
+  `POST|PUT|DELETE /api/providers/:id/components/:componentId` (tariff formula)
+- `GET|PUT /api/settings` (PUT is admin-only)
+- `GET /api/stats?months=12`
+- `GET|POST /api/documents` (multipart upload; attach to a property, lease,
+  rent payment, or utility bill), `GET /api/documents/:id/file`, `DELETE /api/documents/:id`
 - `GET|POST /api/deals`, `GET|PUT|DELETE /api/deals/:id`, `PATCH /api/deals/:id/stage`
 - `GET|POST /api/tasks`, `PUT|DELETE /api/tasks/:id`, `PATCH /api/tasks/:id/toggle`
 - `GET /api/dashboard/summary`

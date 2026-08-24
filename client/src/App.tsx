@@ -14,6 +14,10 @@ import Leases from "./pages/Leases";
 import LeaseDetail from "./pages/LeaseDetail";
 import Utilities from "./pages/Utilities";
 import MapView from "./pages/MapView";
+import Providers from "./pages/Providers";
+import SettingsPage from "./pages/Settings";
+import Statistics from "./pages/Statistics";
+import ClientPortfolio from "./pages/ClientPortfolio";
 
 export default function App() {
   return (
@@ -32,8 +36,12 @@ export default function App() {
           <Route path="/utilities" element={<Utilities />} />
           <Route path="/clients" element={<Clients />} />
           <Route path="/clients/:id" element={<ClientDetail />} />
+          <Route path="/clients/:id/portfolio" element={<ClientPortfolio />} />
           <Route path="/deals" element={<Deals />} />
           <Route path="/tasks" element={<Tasks />} />
+          <Route path="/statistics" element={<Statistics />} />
+          <Route path="/providers" element={<Providers />} />
+          <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
 
