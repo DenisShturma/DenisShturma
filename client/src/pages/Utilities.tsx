@@ -6,6 +6,7 @@ import { useLanguage } from "../context/LanguageContext";
 import Modal from "../components/Modal";
 import Badge from "../components/Badge";
 import PaymentPanel from "../components/PaymentPanel";
+import ExportButton, { downloadDocx } from "../components/ExportButton";
 import { formatCurrency, formatDate } from "../utils/format";
 
 const EMPTY_FORM = {
@@ -126,12 +127,15 @@ export default function Utilities() {
           <h1 className="text-2xl font-semibold text-slate-800">{t("utilities.title")}</h1>
           <p className="text-sm text-slate-400">{t("utilities.subtitle")}</p>
         </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-        >
-          + {t("utilities.newBill")}
-        </button>
+        <div className="flex gap-2">
+          <ExportButton entity="utility-bills" query={{ status: statusFilter, type: typeFilter }} />
+          <button
+            onClick={() => setShowModal(true)}
+            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+          >
+            + {t("utilities.newBill")}
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -268,9 +272,17 @@ export default function Utilities() {
                           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                             {/* Cost breakdown from the provider's tariff formula */}
                             <div className="rounded-lg bg-white p-4 ring-1 ring-slate-100">
-                              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                {t("bills.breakdown")}
-                              </h4>
+                              <div className="mb-2 flex items-center justify-between">
+                                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                  {t("bills.breakdown")}
+                                </h4>
+                                <button
+                                  onClick={() => downloadDocx(`/utility-bills/${bill.id}/invoice.docx`, `invoice-${bill.period}.docx`)}
+                                  className="text-xs font-medium text-brand-600 hover:underline"
+                                >
+                                  📄 {t("bills.downloadInvoice")}
+                                </button>
+                              </div>
                               {bill.lines && bill.lines.length > 0 ? (
                                 <table className="w-full text-sm">
                                   <tbody className="divide-y divide-slate-100">

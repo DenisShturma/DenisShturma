@@ -19,13 +19,20 @@ import settingsRoutes from "./routes/settings.routes";
 import statsRoutes from "./routes/stats.routes";
 import buildingRoutes from "./routes/building.routes";
 import ratesRoutes from "./routes/rates.routes";
+import exportRoutes from "./routes/export.routes";
+import templateRoutes from "./routes/template.routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 
 const app = express();
 const PORT = process.env.PORT || 4000;
 
 app.use(helmet());
-app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173" }));
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    exposedHeaders: ["Content-Disposition"],
+  })
+);
 app.use(express.json());
 app.use(morgan("dev"));
 
@@ -46,6 +53,8 @@ app.use("/api/settings", settingsRoutes);
 app.use("/api/stats", statsRoutes);
 app.use("/api/buildings", buildingRoutes);
 app.use("/api/rates", ratesRoutes);
+app.use("/api/export", exportRoutes);
+app.use("/api/templates", templateRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

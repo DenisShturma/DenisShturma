@@ -4,6 +4,7 @@ import { Client, Task } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 import Modal from "../components/Modal";
 import Badge from "../components/Badge";
+import ExportButton from "../components/ExportButton";
 import { formatDate } from "../utils/format";
 
 const EMPTY_FORM = { title: "", description: "", dueDate: "", priority: "MEDIUM", clientId: "" };
@@ -75,12 +76,15 @@ export default function Tasks() {
           <h1 className="text-2xl font-semibold text-slate-800">{t("tasks.title")}</h1>
           <p className="text-sm text-slate-400">{t("tasks.subtitle")}</p>
         </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-        >
-          + {t("tasks.newTask")}
-        </button>
+        <div className="flex gap-2">
+          <ExportButton entity="tasks" query={{ completed: filter === "all" ? undefined : String(filter === "done") }} />
+          <button
+            onClick={() => setShowModal(true)}
+            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+          >
+            + {t("tasks.newTask")}
+          </button>
+        </div>
       </div>
 
       <div className="flex gap-2">

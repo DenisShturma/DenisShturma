@@ -6,6 +6,7 @@ import { useLanguage } from "../context/LanguageContext";
 import Badge from "../components/Badge";
 import DocumentList from "../components/DocumentList";
 import PaymentPanel from "../components/PaymentPanel";
+import { downloadDocx } from "../components/ExportButton";
 import { formatCurrency, formatDate } from "../utils/format";
 
 type LeaseResponse = Lease & { confirmationsRequired: number };
@@ -59,6 +60,12 @@ export default function LeaseDetail() {
                 {t("leases.depositAmount")}: {formatCurrency(lease.depositAmount, lang)}
               </p>
             )}
+            <button
+              onClick={() => downloadDocx(`/leases/${lease.id}/agreement.docx`, `lease-agreement-${lease.code ?? lease.id}.docx`)}
+              className="mt-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              📄 {t("leases.downloadAgreement")}
+            </button>
           </div>
         </div>
         {lease.terms && <p className="mt-4 text-sm text-slate-600">{lease.terms}</p>}

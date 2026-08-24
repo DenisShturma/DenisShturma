@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { calculateBillLines, sumLines } from "../src/lib/tariff";
 import { allocateBill } from "../src/lib/allocation";
+import { DEFAULT_LEASE_AGREEMENT_TEMPLATE, DEFAULT_UTILITY_INVOICE_TEMPLATE } from "../src/lib/docTemplate";
 
 const prisma = new PrismaClient();
 
@@ -514,6 +515,29 @@ async function main() {
   const multiUnit = await prisma.client.findFirst({
     where: { id: tenants[0].id },
     include: { _count: { select: { leases: true } } },
+  });
+
+  await prisma.documentTemplate.upsert({
+    where: { id: "seed-lease-agreement-default" },
+    update: {},
+    create: {
+      id: "seed-lease-agreement-default",
+      type: "LEASE_AGREEMENT",
+      name: "Standard Commercial Lease Agreement",
+      content: DEFAULT_LEASE_AGREEMENT_TEMPLATE,
+      isDefault: true,
+    },
+  });
+  await prisma.documentTemplate.upsert({
+    where: { id: "seed-utility-invoice-default" },
+    update: {},
+    create: {
+      id: "seed-utility-invoice-default",
+      type: "UTILITY_INVOICE",
+      name: "Standard Utility Invoice",
+      content: DEFAULT_UTILITY_INVOICE_TEMPLATE,
+      isDefault: true,
+    },
   });
 
   console.log(`Seed complete: ${properties.length} properties (2 buildings, ${properties.length - buildingAUnits.length - buildingBUnits.length} standalone), ${rentedProperties.length} active leases.`);

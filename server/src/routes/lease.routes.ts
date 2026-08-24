@@ -6,6 +6,8 @@ import { requireAuth } from "../middleware/auth";
 import { ApiError } from "../middleware/errorHandler";
 import { confirmPayment, rejectPayment } from "../lib/paymentConfirmation";
 import { getSettings } from "../lib/settings";
+import { DEFAULT_LEASE_AGREEMENT_TEMPLATE, renderTemplate } from "../lib/docTemplate";
+import { renderTextDocx } from "../lib/docxGenerator";
 
 const router = Router();
 router.use(requireAuth);
@@ -26,6 +28,15 @@ const leaseSchema = z.object({
 });
 
 const MONTHS_PER_PERIOD: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, YEARLY: 12 };
+const FREQUENCY_LABEL: Record<string, string> = { MONTHLY: "Monthly", QUARTERLY: "Quarterly", YEARLY: "Yearly" };
+
+function formatMoney(amount: number, currency: string) {
+  return `${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
+}
+
+function formatDocDate(d: Date) {
+  return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+}
 
 function buildPaymentSchedule(startDate: Date, endDate: Date, paymentDay: number, frequency: string, amount: number) {
   const step = MONTHS_PER_PERIOD[frequency] ?? 1;
@@ -226,6 +237,59 @@ router.post(
   asyncHandler(async (req, res) => {
     const payment = await rejectPayment("rent", req.params.paymentId);
     res.json(payment);
+  })
+);
+
+// Generates the standard lease agreement as a Word document, filling the
+// chosen template (or the type's default, or the built-in fallback) with
+// this lease's actual data.
+router.get(
+  "/:id/agreement.docx",
+  asyncHandler(async (req, res) => {
+    const { templateId } = req.query as Record<string, string | undefined>;
+
+    const [lease, settings] = await Promise.all([
+      prisma.lease.findUniqueOrThrow({
+        where: { id: req.params.id },
+        include: { property: true, tenant: true },
+      }),
+      getSettings(),
+    ]);
+
+    const template = templateId
+      ? await prisma.documentTemplate.findUniqueOrThrow({ where: { id: templateId } })
+      : await prisma.documentTemplate.findFirst({ where: { type: "LEASE_AGREEMENT", isDefault: true } });
+
+    const placeholders: Record<string, string> = {
+      today: formatDocDate(new Date()),
+      companyName: settings.companyName,
+      companyEmail: settings.companyEmail,
+      companyPhone: settings.companyPhone,
+      tenantName: lease.tenant.name,
+      tenantEmail: lease.tenant.email ?? "",
+      tenantPhone: lease.tenant.phone ?? "",
+      propertyTitle: lease.property.title,
+      propertyAddress: lease.property.address,
+      propertyCity: lease.property.city,
+      unitNumber: lease.property.unitNumber ?? "",
+      areaSqm: lease.property.areaSqm != null ? String(lease.property.areaSqm) : "",
+      leaseCode: lease.code ?? lease.id,
+      startDate: formatDocDate(lease.startDate),
+      endDate: formatDocDate(lease.endDate),
+      rentAmount: formatMoney(lease.rentAmount, settings.currency),
+      depositAmount: lease.depositAmount != null ? formatMoney(lease.depositAmount, settings.currency) : "N/A",
+      paymentDay: String(lease.paymentDay),
+      frequency: FREQUENCY_LABEL[lease.frequency] ?? lease.frequency,
+      terms: lease.terms ?? "No additional terms specified.",
+    };
+
+    const body = renderTemplate(template?.content ?? DEFAULT_LEASE_AGREEMENT_TEMPLATE, placeholders);
+    const buffer = await renderTextDocx("Commercial Lease Agreement", body);
+
+    const filename = `lease-agreement-${(lease.code ?? lease.id).replace(/[^a-zA-Z0-9-]/g, "_")}.docx`;
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(buffer);
   })
 );
 

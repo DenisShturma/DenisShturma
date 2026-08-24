@@ -96,6 +96,20 @@ utility billing, live NBU exchange rates, and an interactive map. Bilingual
   database on every request, not just trusted from the JWT), and the last
   remaining admin can't demote or delete themselves, so the company can
   never get locked out.
+- **Excel export**: every list view (Properties, Clients, Leases, Utility
+  Bills, Deals, Tasks) has an "Export to Excel" button that downloads the
+  currently filtered rows as a formatted `.xlsx` — bold header row, frozen
+  header, auto-filter, sensible column widths.
+- **Word document generation**: a lease's detail page can generate its
+  Commercial Lease Agreement as a `.docx`, and a utility bill can generate
+  its Invoice as a `.docx` (with a table of the actual frozen charge lines
+  and the total due) — both filled from real data.
+- **Document Templates** (admin, *Templates* in the sidebar) is where the
+  company's standard agreement and invoice text live: `{{placeholder}}`
+  tokens (tenant name, rent amount, dates, property address, provider,
+  charges, etc.) are substituted with the real record's data at generation
+  time. Multiple templates can exist per type; one is marked default. A
+  built-in standard text is used as a fallback until an admin adds one.
 
 ## Getting started
 
@@ -150,20 +164,21 @@ server/
   prisma/schema.prisma   # User, Client, Property, Building, Deal, Task, Activity,
                           # Lease, RentPayment, UtilityProvider, TariffComponent,
                           # UtilityBill, UtilityBillLine, PaymentConfirmation,
-                          # Document, Setting
+                          # Document, DocumentTemplate, Setting
   prisma/seed.ts          # demo portfolio: 2 buildings, 32 units, leases, bills
   src/routes/             # REST endpoints, one file per resource
   src/lib/                # tariff calculation, bill allocation, payment
-                          # confirmation engine, settings store, NBU rates
+                          # confirmation engine, settings store, NBU rates,
+                          # {{placeholder}} template rendering, .docx generation
   src/middleware/         # JWT auth guard, error handler
 client/
   src/pages/               # Dashboard, Statistics, Properties, PropertyDetail,
                             # Buildings, BuildingDetail, MapView, Leases,
                             # LeaseDetail, Utilities, Providers, Settings, Team,
-                            # Clients, ClientDetail, ClientPortfolio, Deals,
-                            # Tasks, Login, Register
+                            # Templates, Clients, ClientDetail, ClientPortfolio,
+                            # Deals, Tasks, Login, Register
   src/components/          # Layout/Sidebar, Modal, Badge, Avatar, StatCard,
-                            # MapPicker, DocumentList, PaymentPanel,
+                            # MapPicker, DocumentList, PaymentPanel, ExportButton,
                             # ExchangeRateWidget, LanguageSwitcher
   src/i18n/translations.ts # EN/RU dictionary
   src/context/             # AuthContext, LanguageContext, RatesContext
@@ -202,3 +217,13 @@ All routes below (except `/api/auth/*`) require `Authorization: Bearer <token>`.
 - `GET|POST /api/deals`, `GET|PUT|DELETE /api/deals/:id`, `PATCH /api/deals/:id/stage`
 - `GET|POST /api/tasks`, `PUT|DELETE /api/tasks/:id`, `PATCH /api/tasks/:id/toggle`
 - `GET /api/dashboard/summary`
+- `GET /api/export/xlsx/{properties|clients|leases|utility-bills|deals|tasks}`
+  (same filter query params as the matching list endpoint) — downloads a
+  formatted `.xlsx`
+- `GET|POST /api/templates`, `GET|PUT|DELETE /api/templates/:id` (write ops
+  admin-only) — the standard agreement/invoice text, `?type=LEASE_AGREEMENT`
+  or `UTILITY_INVOICE`
+- `GET /api/leases/:id/agreement.docx?templateId=` — generates the lease's
+  agreement as a Word document (default template if `templateId` is omitted)
+- `GET /api/utility-bills/:id/invoice.docx?templateId=` — generates the
+  bill's invoice as a Word document, with a table of its actual charge lines

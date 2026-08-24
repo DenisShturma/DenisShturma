@@ -30,6 +30,7 @@ datasource db {
 //   UtilityType: ELECTRICITY | WATER | GAS | HEATING | INTERNET | TRASH | OTHER
 //   UtilityBillStatus: UNPAID | AWAITING_CONFIRMATION | PAID | OVERDUE
 //   DocumentCategory: CONTRACT | ID | INSURANCE | INSPECTION | INVOICE | PAYMENT_PROOF | OTHER
+//   DocumentTemplateType: LEASE_AGREEMENT | UTILITY_INVOICE
 //   TariffCalcType: PER_UNIT | FIXED | PERCENT
 //   AllocationMethod: BY_AREA | EQUAL
 
@@ -398,4 +399,18 @@ model Document {
 
   uploadedBy   User   @relation(fields: [uploadedById], references: [id])
   uploadedById String
+}
+
+// A standard, admin-editable document template (a lease agreement or a
+// utility invoice) with {{placeholder}} tokens filled in at generation time.
+// One template per type can be marked default; that's the one used when a
+// lease/bill's Word document is generated without picking a specific template.
+model DocumentTemplate {
+  id        String   @id @default(cuid())
+  type      String   @default("LEASE_AGREEMENT") // LEASE_AGREEMENT | UTILITY_INVOICE
+  name      String
+  content   String
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

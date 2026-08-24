@@ -33,6 +33,8 @@ export const translations = {
       saved: "Saved",
       adminOnly: "Administrator access required.",
       back: "Back",
+      exportExcel: "Export to Excel",
+      exporting: "Exporting…",
     },
     nav: {
       dashboard: "Dashboard",
@@ -48,6 +50,7 @@ export const translations = {
       providers: "Providers",
       settings: "Settings",
       team: "Team",
+      templates: "Templates",
     },
     auth: {
       welcomeBack: "Welcome back",
@@ -218,6 +221,7 @@ export const translations = {
       allStatuses: "All statuses",
       backToLeases: "Back to leases",
       leaseDetails: "Lease Details",
+      downloadAgreement: "Download Agreement (.docx)",
     },
     utilities: {
       title: "Utility Billing",
@@ -380,6 +384,21 @@ export const translations = {
       noUsers: "No team members yet.",
       createdOn: "Joined",
     },
+    templates: {
+      title: "Document Templates",
+      subtitle: "The standard lease agreement and utility invoice used to generate Word documents",
+      newTemplate: "New Template",
+      editTemplate: "Edit Template",
+      name: "Template name",
+      content: "Content",
+      leaseAgreement: "Lease Agreement",
+      utilityInvoice: "Utility Invoice",
+      setDefault: "Set as default",
+      default: "Default",
+      noTemplates: "No templates yet — a built-in standard text is used until one is added.",
+      deleteConfirm: "Delete this template?",
+      placeholdersHelp: "Available placeholders:",
+    },
     statistics: {
       title: "Statistics",
       subtitle: "Portfolio performance and collection health",
@@ -454,6 +473,7 @@ export const translations = {
       yourShare: "This unit's share",
       viewAllShares: "View all unit shares",
       parentBill: "Part of a shared building bill",
+      downloadInvoice: "Download Invoice (.docx)",
     },
     buildings: {
       title: "Buildings",
@@ -587,6 +607,8 @@ export const translations = {
       saved: "Сохранено",
       adminOnly: "Требуются права администратора.",
       back: "Назад",
+      exportExcel: "Экспорт в Excel",
+      exporting: "Экспорт…",
     },
     nav: {
       dashboard: "Дашборд",
@@ -602,6 +624,7 @@ export const translations = {
       providers: "Поставщики услуг",
       settings: "Настройки",
       team: "Команда",
+      templates: "Шаблоны",
     },
     auth: {
       welcomeBack: "С возвращением",
@@ -772,6 +795,7 @@ export const translations = {
       allStatuses: "Все статусы",
       backToLeases: "Назад к договорам",
       leaseDetails: "Детали договора",
+      downloadAgreement: "Скачать договор (.docx)",
     },
     utilities: {
       title: "Коммунальные платежи",
@@ -934,6 +958,21 @@ export const translations = {
       noUsers: "Пока нет участников команды.",
       createdOn: "Присоединился",
     },
+    templates: {
+      title: "Шаблоны документов",
+      subtitle: "Стандартный договор аренды и счёт за коммунальные услуги для генерации Word-документов",
+      newTemplate: "Новый шаблон",
+      editTemplate: "Редактировать шаблон",
+      name: "Название шаблона",
+      content: "Содержание",
+      leaseAgreement: "Договор аренды",
+      utilityInvoice: "Счёт за коммунальные услуги",
+      setDefault: "Сделать основным",
+      default: "Основной",
+      noTemplates: "Шаблонов пока нет — используется встроенный стандартный текст, пока не добавлен свой.",
+      deleteConfirm: "Удалить этот шаблон?",
+      placeholdersHelp: "Доступные плейсхолдеры:",
+    },
     statistics: {
       title: "Статистика",
       subtitle: "Эффективность портфеля и собираемость платежей",
@@ -1008,6 +1047,7 @@ export const translations = {
       yourShare: "Доля этого помещения",
       viewAllShares: "Показать доли всех помещений",
       parentBill: "Часть общего счёта по зданию",
+      downloadInvoice: "Скачать счёт (.docx)",
     },
     buildings: {
       title: "Здания",

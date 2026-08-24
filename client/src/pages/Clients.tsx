@@ -6,6 +6,7 @@ import { useLanguage } from "../context/LanguageContext";
 import Modal from "../components/Modal";
 import Badge from "../components/Badge";
 import Avatar from "../components/Avatar";
+import ExportButton from "../components/ExportButton";
 import { formatCurrency } from "../utils/format";
 
 const EMPTY_FORM = {
@@ -74,12 +75,15 @@ export default function Clients() {
           <h1 className="text-2xl font-semibold text-slate-800">{t("clients.title")}</h1>
           <p className="text-sm text-slate-400">{t("clients.subtitle")}</p>
         </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-        >
-          + {t("clients.addClient")}
-        </button>
+        <div className="flex gap-2">
+          <ExportButton entity="clients" query={{ search, status: statusFilter, type: typeFilter }} />
+          <button
+            onClick={() => setShowModal(true)}
+            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+          >
+            + {t("clients.addClient")}
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-3">

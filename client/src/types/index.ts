@@ -419,6 +419,18 @@ export interface DocumentMeta {
   uploadedBy?: { name: string };
 }
 
+export type DocumentTemplateType = "LEASE_AGREEMENT" | "UTILITY_INVOICE";
+
+export interface DocumentTemplate {
+  id: string;
+  type: DocumentTemplateType;
+  name: string;
+  content: string;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DashboardSummary {
   totalClients: number;
   activeListings: number;

@@ -7,6 +7,7 @@ import { useLanguage } from "../context/LanguageContext";
 import Modal from "../components/Modal";
 import Badge from "../components/Badge";
 import MapPicker from "../components/MapPicker";
+import ExportButton from "../components/ExportButton";
 import { formatCurrency } from "../utils/format";
 
 const PROPERTY_TYPES = ["OFFICE", "SHOP", "RESTAURANT", "CAFE", "WAREHOUSE", "SALON", "MEDICAL", "GYM", "KIOSK", "OTHER"];
@@ -136,12 +137,15 @@ export default function Properties() {
           <h1 className="text-2xl font-semibold text-slate-800">{t("properties.title")}</h1>
           <p className="text-sm text-slate-400">{t("properties.subtitle")}</p>
         </div>
-        <button
-          onClick={openCreate}
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-        >
-          + {t("properties.addProperty")}
-        </button>
+        <div className="flex gap-2">
+          <ExportButton entity="properties" query={{ search, status: statusFilter, type: typeFilter }} />
+          <button
+            onClick={openCreate}
+            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+          >
+            + {t("properties.addProperty")}
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">

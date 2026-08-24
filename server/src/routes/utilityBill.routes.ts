@@ -8,6 +8,8 @@ import { confirmPayment, rejectPayment } from "../lib/paymentConfirmation";
 import { getSettings } from "../lib/settings";
 import { allocateBill, AllocationError } from "../lib/allocation";
 import { ApiError } from "../middleware/errorHandler";
+import { DEFAULT_UTILITY_INVOICE_TEMPLATE, renderTemplate } from "../lib/docTemplate";
+import { renderInvoiceDocx } from "../lib/docxGenerator";
 
 const router = Router();
 router.use(requireAuth);
@@ -55,6 +57,20 @@ const BILL_INCLUDE = {
     orderBy: { createdAt: "asc" },
   },
 } as const;
+
+function formatMoney(amount: number, currency: string) {
+  return `${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
+}
+
+function formatDocDate(d: Date) {
+  return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+}
+
+const LINE_DETAIL: Record<string, (rate: number, quantity: number | null, unitLabel: string) => string> = {
+  PER_UNIT: (rate, quantity, unitLabel) => `${rate} × ${quantity ?? 0} ${unitLabel}`,
+  PERCENT: (rate, quantity) => `${rate}% of ${(quantity ?? 0).toFixed(2)}`,
+  FIXED: () => "Fixed fee",
+};
 
 /** Resolves consumption from explicit input or a meter reading delta. */
 function resolveConsumption(data: { consumption?: number | null; previousReading?: number | null; currentReading?: number | null }) {
@@ -305,6 +321,72 @@ router.delete(
   asyncHandler(async (req, res) => {
     await prisma.utilityBill.delete({ where: { id: req.params.id } });
     res.status(204).send();
+  })
+);
+
+// Generates the invoice as a Word document: the chosen (or default, or
+// built-in) template text, followed by a frozen table of the actual charge
+// lines so the document stays correct even if the provider's rates change later.
+router.get(
+  "/:id/invoice.docx",
+  asyncHandler(async (req, res) => {
+    const { templateId } = req.query as Record<string, string | undefined>;
+
+    const [bill, settings] = await Promise.all([
+      prisma.utilityBill.findUniqueOrThrow({ where: { id: req.params.id }, include: BILL_INCLUDE }),
+      getSettings(),
+    ]);
+
+    const template = templateId
+      ? await prisma.documentTemplate.findUniqueOrThrow({ where: { id: templateId } })
+      : await prisma.documentTemplate.findFirst({ where: { type: "UTILITY_INVOICE", isDefault: true } });
+
+    const unitLabel = bill.provider?.unitLabel ?? "";
+    const targetLabel = bill.property
+      ? `${bill.property.unitNumber ? `#${bill.property.unitNumber} ` : ""}${bill.property.title}, ${bill.property.address}`
+      : bill.building
+      ? `${bill.building.name}, ${bill.building.address} (shared building bill)`
+      : "";
+
+    const placeholders: Record<string, string> = {
+      today: formatDocDate(new Date()),
+      companyName: settings.companyName,
+      companyEmail: settings.companyEmail,
+      companyPhone: settings.companyPhone,
+      targetLabel,
+      providerName: bill.provider?.name ?? "N/A",
+      billType: bill.type,
+      period: bill.period,
+      dueDate: formatDocDate(bill.dueDate),
+      previousReading: bill.previousReading != null ? String(bill.previousReading) : "N/A",
+      currentReading: bill.currentReading != null ? String(bill.currentReading) : "N/A",
+      consumption: bill.consumption != null ? String(bill.consumption) : "N/A",
+      unitLabel,
+      amount: formatMoney(bill.amount, settings.currency),
+      status: bill.status,
+    };
+
+    const body = renderTemplate(template?.content ?? DEFAULT_UTILITY_INVOICE_TEMPLATE, placeholders);
+
+    const rows = bill.lines.map((line) => [
+      line.name,
+      (LINE_DETAIL[line.calcType] ?? (() => ""))(line.rate, line.quantity, unitLabel),
+      formatMoney(line.amount, settings.currency),
+    ]);
+
+    const buffer = await renderInvoiceDocx(
+      "Utility Invoice",
+      body,
+      ["Item", "Detail", "Amount"],
+      rows,
+      "Total Due",
+      formatMoney(bill.amount, settings.currency)
+    );
+
+    const filename = `invoice-${bill.period}-${bill.id}.docx`.replace(/[^a-zA-Z0-9.-]/g, "_");
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(buffer);
   })
 );
 

@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import { Client, Deal, DealStage, Paginated, Property } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 import Modal from "../components/Modal";
+import ExportButton from "../components/ExportButton";
 import { formatCurrency } from "../utils/format";
 
 const STAGES: DealStage[] = ["NEW", "CONTACTED", "NEGOTIATION", "UNDER_CONTRACT", "CLOSED_WON", "CLOSED_LOST"];
@@ -68,12 +69,15 @@ export default function Deals() {
           <h1 className="text-2xl font-semibold text-slate-800">{t("deals.title")}</h1>
           <p className="text-sm text-slate-400">{t("deals.subtitle")}</p>
         </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-        >
-          + {t("deals.newDeal")}
-        </button>
+        <div className="flex gap-2">
+          <ExportButton entity="deals" />
+          <button
+            onClick={() => setShowModal(true)}
+            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+          >
+            + {t("deals.newDeal")}
+          </button>
+        </div>
       </div>
 
       <div className="flex gap-4 overflow-x-auto pb-4">

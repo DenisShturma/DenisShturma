@@ -5,6 +5,7 @@ import { Client, Lease, Property } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 import Modal from "../components/Modal";
 import Badge from "../components/Badge";
+import ExportButton from "../components/ExportButton";
 import { formatCurrency, formatDate } from "../utils/format";
 
 const EMPTY_FORM = {
@@ -87,12 +88,15 @@ export default function Leases() {
           <h1 className="text-2xl font-semibold text-slate-800">{t("leases.title")}</h1>
           <p className="text-sm text-slate-400">{t("leases.subtitle")}</p>
         </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-        >
-          + {t("leases.newLease")}
-        </button>
+        <div className="flex gap-2">
+          <ExportButton entity="leases" query={{ status: statusFilter }} />
+          <button
+            onClick={() => setShowModal(true)}
+            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+          >
+            + {t("leases.newLease")}
+          </button>
+        </div>
       </div>
 
       <select
