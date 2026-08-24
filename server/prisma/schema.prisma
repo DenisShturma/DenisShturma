@@ -1,0 +1,155 @@
+// Real Estate Agency CRM — data model
+// SQLite by default for zero-config local dev. Swap provider to "postgresql"
+// and set DATABASE_URL for production use.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// SQLite has no native enum type, so enum-like fields below are plain
+// Strings whose allowed values are enforced by Zod in the API routes:
+//   Role: ADMIN | AGENT
+//   ClientType: BUYER | SELLER | RENTER | LANDLORD
+//   ClientStatus: LEAD | ACTIVE | CLOSED | LOST
+//   PropertyType: HOUSE | APARTMENT | CONDO | TOWNHOUSE | LAND | COMMERCIAL
+//   ListingType: SALE | RENT
+//   PropertyStatus: AVAILABLE | PENDING | SOLD | RENTED | OFF_MARKET
+//   DealStage: NEW | CONTACTED | NEGOTIATION | UNDER_CONTRACT | CLOSED_WON | CLOSED_LOST
+//   ActivityType: CALL | EMAIL | MEETING | SHOWING | NOTE
+//   TaskPriority: LOW | MEDIUM | HIGH
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("AGENT")
+  phone        String?
+  avatarColor  String   @default("#2563eb")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  clients    Client[]
+  properties Property[]
+  deals      Deal[]
+  tasks      Task[]
+  activities Activity[]
+}
+
+model Client {
+  id        String       @id @default(cuid())
+  name      String
+  email     String?
+  phone     String?
+  type      String       @default("BUYER")
+  status    String       @default("LEAD")
+  budgetMin Float?
+  budgetMax Float?
+  notes     String?
+  source    String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  agent   User   @relation(fields: [agentId], references: [id])
+  agentId String
+
+  deals              Deal[]
+  activities         Activity[]
+  tasks              Task[]
+  ownedProperties    Property[] @relation("PropertyOwner")
+}
+
+model Property {
+  id          String         @id @default(cuid())
+  title       String
+  description String?
+  address     String
+  city        String
+  state       String?
+  zipCode     String?
+  price       Float
+  type        String         @default("HOUSE")
+  listingType String         @default("SALE")
+  status      String         @default("AVAILABLE")
+  bedrooms    Int?
+  bathrooms   Float?
+  areaSqft    Float?
+  yearBuilt   Int?
+  images      String?        // JSON-encoded array of image URLs
+  featured    Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  agent   User   @relation(fields: [agentId], references: [id])
+  agentId String
+
+  owner   Client? @relation("PropertyOwner", fields: [ownerId], references: [id])
+  ownerId String?
+
+  deals Deal[]
+}
+
+model Deal {
+  id         String    @id @default(cuid())
+  title      String
+  stage      String    @default("NEW")
+  value      Float
+  commission Float?
+  closeDate  DateTime?
+  notes      String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  agent   User   @relation(fields: [agentId], references: [id])
+  agentId String
+
+  client   Client @relation(fields: [clientId], references: [id])
+  clientId String
+
+  property   Property? @relation(fields: [propertyId], references: [id])
+  propertyId String?
+
+  tasks      Task[]
+  activities Activity[]
+}
+
+model Task {
+  id          String       @id @default(cuid())
+  title       String
+  description String?
+  dueDate     DateTime?
+  completed   Boolean      @default(false)
+  priority    String       @default("MEDIUM")
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  agent   User   @relation(fields: [agentId], references: [id])
+  agentId String
+
+  client   Client? @relation(fields: [clientId], references: [id])
+  clientId String?
+
+  deal   Deal?   @relation(fields: [dealId], references: [id])
+  dealId String?
+}
+
+model Activity {
+  id        String       @id @default(cuid())
+  type      String       @default("NOTE")
+  content   String
+  createdAt DateTime     @default(now())
+
+  agent   User   @relation(fields: [agentId], references: [id])
+  agentId String
+
+  client   Client? @relation(fields: [clientId], references: [id])
+  clientId String?
+
+  deal   Deal?   @relation(fields: [dealId], references: [id])
+  dealId String?
+}
