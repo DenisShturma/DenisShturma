@@ -26,8 +26,10 @@ router.get(
         where: { dueDate: { gte: since } },
         select: { amount: true, status: true, dueDate: true, paidDate: true },
       }),
+      // Exclude building-level parent bills — their totals live entirely in
+      // their per-unit children, so counting both would double the spend.
       prisma.utilityBill.findMany({
-        where: { dueDate: { gte: since } },
+        where: { dueDate: { gte: since }, NOT: { children: { some: {} } } },
         select: { amount: true, status: true, type: true, dueDate: true, providerId: true },
       }),
       prisma.client.findMany({ select: { id: true, type: true, status: true, source: true } }),

@@ -70,7 +70,20 @@ export async function confirmPayment({ kind, id, userId, note }: ConfirmArgs) {
     if (kind === "rent") {
       await prisma.rentPayment.update({ where: { id }, data });
     } else {
-      await prisma.utilityBill.update({ where: { id }, data });
+      const bill = await prisma.utilityBill.update({ where: { id }, data });
+      // A building bill is settled once every unit's share is paid — roll the
+      // parent up so the shared-meter bill closes itself.
+      if (bill.parentBillId) {
+        const openSiblings = await prisma.utilityBill.count({
+          where: { parentBillId: bill.parentBillId, status: { not: "PAID" } },
+        });
+        if (openSiblings === 0) {
+          await prisma.utilityBill.update({
+            where: { id: bill.parentBillId },
+            data: { status: "PAID", paidDate: new Date() },
+          });
+        }
+      }
     }
   }
 

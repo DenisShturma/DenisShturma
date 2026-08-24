@@ -1,6 +1,7 @@
 import { Fragment, FormEvent, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import { Paginated, Property, TariffPreview, UtilityBill, UtilityProvider } from "../types";
+import { Building, Paginated, Property, TariffPreview, UtilityBill, UtilityProvider } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 import Modal from "../components/Modal";
 import Badge from "../components/Badge";
@@ -8,7 +9,10 @@ import PaymentPanel from "../components/PaymentPanel";
 import { formatCurrency, formatDate } from "../utils/format";
 
 const EMPTY_FORM = {
+  target: "single" as "single" | "building",
   propertyId: "",
+  buildingId: "",
+  allocationMethod: "BY_AREA" as "BY_AREA" | "EQUAL",
   providerId: "",
   type: "ELECTRICITY",
   period: "",
@@ -30,6 +34,7 @@ export default function Utilities() {
   const [bills, setBills] = useState<UtilityBill[]>([]);
   const [confirmationsRequired, setConfirmationsRequired] = useState(2);
   const [properties, setProperties] = useState<Property[]>([]);
+  const [buildings, setBuildings] = useState<Building[]>([]);
   const [providers, setProviders] = useState<UtilityProvider[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
@@ -43,15 +48,17 @@ export default function Utilities() {
     const params: Record<string, string> = {};
     if (statusFilter) params.status = statusFilter;
     if (typeFilter) params.type = typeFilter;
-    const [billsRes, propertiesRes, providersRes] = await Promise.all([
+    const [billsRes, propertiesRes, providersRes, buildingsRes] = await Promise.all([
       api.get<BillsResponse>("/utility-bills", { params }),
       api.get<Paginated<Property>>("/properties", { params: { pageSize: 100 } }),
       api.get<UtilityProvider[]>("/providers"),
+      api.get<Building[]>("/buildings"),
     ]);
     setBills(billsRes.data.data);
     setConfirmationsRequired(billsRes.data.confirmationsRequired);
     setProperties(propertiesRes.data.data);
     setProviders(providersRes.data);
+    setBuildings(buildingsRes.data);
   }
 
   useEffect(() => {
@@ -82,7 +89,9 @@ export default function Utilities() {
     setSaving(true);
     try {
       await api.post("/utility-bills", {
-        propertyId: form.propertyId,
+        propertyId: form.target === "single" ? form.propertyId : undefined,
+        buildingId: form.target === "building" ? form.buildingId : undefined,
+        allocationMethod: form.target === "building" ? form.allocationMethod : undefined,
         providerId: form.providerId || null,
         type: selectedProvider ? selectedProvider.type : form.type,
         period: form.period,
@@ -185,12 +194,37 @@ export default function Utilities() {
               {bills.map((bill) => {
                 const isOpen = expanded === bill.id;
                 const confirmCount = bill.confirmations?.length ?? 0;
+                const isBuildingParent = Boolean(bill.buildingId && !bill.parentBillId);
+                const isShare = Boolean(bill.parentBillId);
                 return (
                   <Fragment key={bill.id}>
                     <tr className="hover:bg-slate-50">
                       <td className="px-4 py-2.5 text-slate-700">
-                        <p className="font-mono text-xs">{bill.property?.referenceCode}</p>
-                        <p className="text-xs text-slate-400">{bill.property?.title}</p>
+                        {isBuildingParent ? (
+                          <>
+                            <p className="font-medium">{bill.building?.name}</p>
+                            <span className="inline-flex items-center rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
+                              {t("bills.sharedBill")}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <p className="font-mono text-xs">{bill.property?.referenceCode}</p>
+                            <p className="text-xs text-slate-400">
+                              {bill.property?.unitNumber ? `#${bill.property.unitNumber} ` : ""}
+                              {bill.property?.title}
+                            </p>
+                          </>
+                        )}
+                        {isShare && (
+                          <Link
+                            to={`/buildings/${bill.buildingId}`}
+                            className="text-xs text-brand-600 hover:underline"
+                            title={bill.shareInfo ?? undefined}
+                          >
+                            {t("bills.parentBill")}
+                          </Link>
+                        )}
                       </td>
                       <td className="px-4 py-2.5">
                         <Badge value={bill.type} />
@@ -217,7 +251,7 @@ export default function Utilities() {
                             onClick={() => setExpanded(isOpen ? null : bill.id)}
                             className="text-xs font-medium text-brand-600 hover:underline"
                           >
-                            {isOpen ? t("common.close") : t("payments.managePayment")}
+                            {isOpen ? t("common.close") : isBuildingParent ? t("bills.viewAllShares") : t("payments.managePayment")}
                           </button>
                           <button
                             onClick={() => handleDelete(bill.id)}
@@ -278,15 +312,41 @@ export default function Utilities() {
                               )}
                             </div>
 
-                            <PaymentPanel
-                              kind="utility"
-                              paymentId={bill.id}
-                              status={bill.status}
-                              proofs={bill.proofs ?? []}
-                              confirmations={bill.confirmations ?? []}
-                              confirmationsRequired={confirmationsRequired}
-                              onChange={load}
-                            />
+                            {isBuildingParent ? (
+                              <div className="rounded-lg bg-white p-4 ring-1 ring-slate-100">
+                                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                  {t("bills.viewAllShares")}
+                                </h4>
+                                <div className="space-y-1.5">
+                                  {bill.children?.map((child) => (
+                                    <Link
+                                      key={child.id}
+                                      to={`/properties/${child.property.id}`}
+                                      className="flex items-center justify-between rounded-md bg-slate-50 px-3 py-2 text-sm hover:bg-slate-100"
+                                    >
+                                      <span className="text-slate-700">
+                                        {child.property.unitNumber ? `#${child.property.unitNumber}` : child.property.title}
+                                        {child.shareInfo && <span className="ml-2 text-xs text-slate-400">{child.shareInfo}</span>}
+                                      </span>
+                                      <span className="flex items-center gap-2">
+                                        <Badge value={child.status} />
+                                        <span className="font-medium text-slate-700">{formatCurrency(child.amount, lang)}</span>
+                                      </span>
+                                    </Link>
+                                  ))}
+                                </div>
+                              </div>
+                            ) : (
+                              <PaymentPanel
+                                kind="utility"
+                                paymentId={bill.id}
+                                status={bill.status}
+                                proofs={bill.proofs ?? []}
+                                confirmations={bill.confirmations ?? []}
+                                confirmationsRequired={confirmationsRequired}
+                                onChange={load}
+                              />
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -310,22 +370,77 @@ export default function Utilities() {
         <Modal title={t("utilities.newBill")} onClose={() => setShowModal(false)} wide>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-600">{t("utilities.property")}</label>
-              <select
-                required
-                value={form.propertyId}
-                onChange={(e) => setForm({ ...form, propertyId: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              >
-                <option value="">{t("utilities.selectProperty")}</option>
-                {properties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.referenceCode ? `${p.referenceCode} — ` : ""}
-                    {p.title}
-                  </option>
-                ))}
-              </select>
+              <label className="mb-1 block text-sm font-medium text-slate-600">{t("bills.target")}</label>
+              <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm">
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, target: "single" })}
+                  className={`flex-1 rounded-md py-1.5 ${form.target === "single" ? "bg-white font-medium text-slate-800 shadow-sm" : "text-slate-500"}`}
+                >
+                  {t("bills.singleUnit")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, target: "building" })}
+                  className={`flex-1 rounded-md py-1.5 ${form.target === "building" ? "bg-white font-medium text-slate-800 shadow-sm" : "text-slate-500"}`}
+                >
+                  {t("bills.wholeBuilding")}
+                </button>
+              </div>
             </div>
+
+            {form.target === "single" ? (
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-600">{t("utilities.property")}</label>
+                <select
+                  required
+                  value={form.propertyId}
+                  onChange={(e) => setForm({ ...form, propertyId: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                >
+                  <option value="">{t("utilities.selectProperty")}</option>
+                  {properties.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.referenceCode ? `${p.referenceCode} — ` : ""}
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-600">{t("properties.building")}</label>
+                  <select
+                    required
+                    value={form.buildingId}
+                    onChange={(e) => setForm({ ...form, buildingId: e.target.value })}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  >
+                    <option value="">{t("properties.selectBuildingRequired")}</option>
+                    {buildings.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} ({b.occupiedCount}/{b.unitCount})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-600">{t("bills.allocationMethod")}</label>
+                  <select
+                    value={form.allocationMethod}
+                    onChange={(e) => setForm({ ...form, allocationMethod: e.target.value as "BY_AREA" | "EQUAL" })}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  >
+                    <option value="BY_AREA">{t("bills.byArea")}</option>
+                    <option value="EQUAL">{t("bills.equalSplit")}</option>
+                  </select>
+                </div>
+                <p className="col-span-2 text-xs text-slate-400">
+                  {form.allocationMethod === "BY_AREA" ? t("bills.byAreaHint") : t("bills.equalSplitHint")}
+                </p>
+              </div>
+            )}
 
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-600">{t("bills.provider")}</label>

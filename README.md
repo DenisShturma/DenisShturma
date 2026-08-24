@@ -1,9 +1,12 @@
 # Realty CRM
 
-A CRM for a real estate property management / leasing company: manage a
-rental portfolio, tenants and leads, signed leases with payment schedules,
-utility billing, documents per property, and an interactive map — in
-English and Russian, built to stay usable with 100+ properties.
+A CRM for a commercial property management / leasing company operating in
+Ukraine: manage a portfolio of commercial units (offices, shops,
+restaurants, cafés, warehouses, salons, clinics, gyms, kiosks) — standalone
+or grouped into multi-tenant buildings on a shared meter — with signed
+leases, payment schedules, dual-signature payment confirmation, tariff-based
+utility billing, live NBU exchange rates, and an interactive map. Bilingual
+(English/Russian), built to stay usable with 100+ properties.
 
 ## Stack
 
@@ -24,9 +27,15 @@ English and Russian, built to stay usable with 100+ properties.
   combined monthly rent, lifetime paid, outstanding and overdue balances,
   deposits held, per-unit payment progress, and the utility bills across all
   their units. The clients list shows the unit count inline.
-- **Properties**: a paginated (server-side) portfolio view with a reference
-  code per unit, search/filters, and a table or grid layout — built to stay
-  fast at 100+ listings. Each property has its own detail page.
+- **Properties**: commercial units only (office, shop, restaurant, café,
+  warehouse, salon, medical, gym, kiosk), each with a reference code, area
+  in m², and an optional link to a managed building. A paginated
+  (server-side) portfolio view with search/filters and a table or grid
+  layout — built to stay fast at 100+ listings.
+- **Buildings**: a company can hold one large multi-tenant asset (a
+  business center, a retail row) instead of only standalone units. A
+  building tracks its units, occupancy, combined rent, and leased area, and
+  is the target for shared-meter utility bills.
 - **Leases**: contracts with term dates, rent amount, deposit, frequency,
   and payment day. Creating a lease auto-generates its full rent payment
   schedule; each payment can be marked paid with a method and date.
@@ -41,6 +50,17 @@ English and Russian, built to stay usable with 100+ properties.
   from the provider's formula, with the full line-item breakdown frozen onto
   the bill so historical bills stay correct after rates change. Bills without
   a provider still accept a manual amount.
+- **Shared-meter billing for buildings**: when a building has only one meter
+  for the whole property, issue the bill once against the building and it
+  splits automatically across every occupied unit — either proportional to
+  floor area (the standard split for a shared meter) or evenly. Each unit's
+  share becomes its own payable bill, going through the same proof +
+  confirmation flow as everything else; the parent bill settles once every
+  share is paid.
+- **Live NBU exchange rates**: today's official USD/EUR/PLN → UAH rates from
+  the National Bank of Ukraine, cached server-side, shown on the dashboard
+  with a quick converter. Falls back gracefully (no invented rate) if the
+  bank's API is unreachable.
 - **Proof of payment with dual confirmation**: a rent installment or utility
   bill cannot be marked paid by one click. A receipt or screenshot must be
   uploaded, which moves the payment to *Awaiting confirmation*; it only flips
@@ -58,9 +78,10 @@ English and Russian, built to stay usable with 100+ properties.
   Negotiation → Under Contract → Closed Won/Lost) for tracking inquiries
   before they become signed leases.
 - **Tasks**: follow-ups and reminders with due dates and priority.
-- **Dashboard**: monthly rent revenue, active lease count, overdue rent
-  payments, overdue utility bills, leases expiring in the next 30 days,
-  plus the original pipeline/task/activity metrics.
+- **Dashboard**: a daily action queue (payments due this week, payments
+  awaiting *your* confirmation, building occupancy) alongside monthly rent
+  revenue, overdue rent/utility totals, leases expiring in the next 30 days,
+  and the original pipeline/task/activity metrics.
 - **Statistics**: occupancy rate, collection rate, billed-vs-collected by
   month, receivables aging (current / 1–30 / 31–60 / 60+ days late), utility
   spend by type, portfolio mix, multi-unit tenant count, and client sources.
@@ -118,19 +139,26 @@ object storage (S3-compatible) and keep only the metadata in Postgres.
 
 ```
 server/
-  prisma/schema.prisma   # User, Client, Property, Deal, Task, Activity, Lease,
-                          # RentPayment, UtilityBill, Document
-  prisma/seed.ts          # demo portfolio: 32 properties, leases, bills
+  prisma/schema.prisma   # User, Client, Property, Building, Deal, Task, Activity,
+                          # Lease, RentPayment, UtilityProvider, TariffComponent,
+                          # UtilityBill, UtilityBillLine, PaymentConfirmation,
+                          # Document, Setting
+  prisma/seed.ts          # demo portfolio: 2 buildings, 32 units, leases, bills
   src/routes/             # REST endpoints, one file per resource
+  src/lib/                # tariff calculation, bill allocation, payment
+                          # confirmation engine, settings store, NBU rates
   src/middleware/         # JWT auth guard, error handler
 client/
-  src/pages/               # Dashboard, Properties, PropertyDetail, MapView,
-                            # Leases, LeaseDetail, Utilities, Clients,
-                            # ClientDetail, Deals, Tasks, Login, Register
+  src/pages/               # Dashboard, Statistics, Properties, PropertyDetail,
+                            # Buildings, BuildingDetail, MapView, Leases,
+                            # LeaseDetail, Utilities, Providers, Settings,
+                            # Clients, ClientDetail, ClientPortfolio, Deals,
+                            # Tasks, Login, Register
   src/components/          # Layout/Sidebar, Modal, Badge, Avatar, StatCard,
-                            # MapPicker, DocumentList, LanguageSwitcher
+                            # MapPicker, DocumentList, PaymentPanel,
+                            # ExchangeRateWidget, LanguageSwitcher
   src/i18n/translations.ts # EN/RU dictionary
-  src/context/             # AuthContext, LanguageContext
+  src/context/             # AuthContext, LanguageContext, RatesContext
 ```
 
 ## API overview
@@ -151,8 +179,12 @@ All routes below (except `/api/auth/*`) require `Authorization: Bearer <token>`.
 - `GET|POST /api/providers`, `GET|PUT|DELETE /api/providers/:id`,
   `GET /api/providers/:id/preview?consumption=N` (live tariff calculation),
   `POST|PUT|DELETE /api/providers/:id/components/:componentId` (tariff formula)
+- `GET|POST /api/buildings`, `GET|PUT|DELETE /api/buildings/:id` — a building
+  bill is created via `POST /api/utility-bills` with `buildingId` +
+  `allocationMethod` (`BY_AREA` | `EQUAL`) instead of `propertyId`
 - `GET|PUT /api/settings` (PUT is admin-only)
 - `GET /api/stats?months=12`
+- `GET /api/rates` (today's official NBU USD/EUR/PLN → UAH rates, cached)
 - `GET|POST /api/documents` (multipart upload; attach to a property, lease,
   rent payment, or utility bill), `GET /api/documents/:id/file`, `DELETE /api/documents/:id`
 - `GET|POST /api/deals`, `GET|PUT|DELETE /api/deals/:id`, `PATCH /api/deals/:id/stage`

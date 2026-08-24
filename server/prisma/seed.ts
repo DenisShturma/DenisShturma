@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { calculateBillLines, sumLines } from "../src/lib/tariff";
+import { allocateBill } from "../src/lib/allocation";
 
 const prisma = new PrismaClient();
 
@@ -19,7 +20,18 @@ const STREETS = [
   "Sichovykh Striltsiv St",
   "Dorohozhytska St",
 ];
-const PROPERTY_TYPES = ["APARTMENT", "HOUSE", "CONDO", "COMMERCIAL"] as const;
+
+const STANDALONE_TYPES = [
+  "SHOP",
+  "RESTAURANT",
+  "CAFE",
+  "WAREHOUSE",
+  "SALON",
+  "MEDICAL",
+  "GYM",
+  "KIOSK",
+  "OFFICE",
+] as const;
 
 function jitter(base: number, spread: number) {
   return base + (Math.random() - 0.5) * spread;
@@ -29,31 +41,23 @@ function pad(n: number, width = 4) {
   return String(n).padStart(width, "0");
 }
 
+function titleCase(type: string) {
+  return type.charAt(0) + type.slice(1).toLowerCase();
+}
+
 async function main() {
   const passwordHash = await bcrypt.hash("password123", 10);
 
   const admin = await prisma.user.upsert({
     where: { email: "admin@crm.local" },
     update: {},
-    create: {
-      name: "Alex Morgan",
-      email: "admin@crm.local",
-      passwordHash,
-      role: "ADMIN",
-      avatarColor: "#7c3aed",
-    },
+    create: { name: "Alex Morgan", email: "admin@crm.local", passwordHash, role: "ADMIN", avatarColor: "#7c3aed" },
   });
 
   const agent = await prisma.user.upsert({
     where: { email: "agent@crm.local" },
     update: {},
-    create: {
-      name: "Jamie Rivera",
-      email: "agent@crm.local",
-      passwordHash,
-      role: "AGENT",
-      avatarColor: "#059669",
-    },
+    create: { name: "Jamie Rivera", email: "agent@crm.local", passwordHash, role: "AGENT", avatarColor: "#059669" },
   });
 
   // A third account so dual confirmation (2 distinct sign-offs) is
@@ -61,18 +65,13 @@ async function main() {
   const accountant = await prisma.user.upsert({
     where: { email: "accountant@crm.local" },
     update: {},
-    create: {
-      name: "Priya Shah",
-      email: "accountant@crm.local",
-      passwordHash,
-      role: "AGENT",
-      avatarColor: "#d97706",
-    },
+    create: { name: "Priya Shah", email: "accountant@crm.local", passwordHash, role: "AGENT", avatarColor: "#d97706" },
   });
 
   const agents = [admin, agent];
 
-  // A pool of tenant/landlord clients.
+  // A pool of tenant/landlord clients — many of these run chains that hold
+  // several units, so tenants are deliberately reused across properties below.
   const tenantNames = [
     "Sam Carter", "Taylor Nguyen", "Olena Petrenko", "Ivan Kovalenko", "Maria Bondarenko",
     "Dmytro Shevchenko", "Anna Kovalchuk", "Pavlo Tkachenko", "Kateryna Melnyk", "Andriy Sydorenko",
@@ -97,31 +96,129 @@ async function main() {
 
   const tenants = clients.filter((c) => c.type === "RENTER");
 
-  // Generate a realistic portfolio of 32 rental properties across the demo city.
-  const properties = [];
-  for (let i = 0; i < 32; i++) {
-    const type = PROPERTY_TYPES[i % PROPERTY_TYPES.length];
-    const bedrooms = type === "COMMERCIAL" ? null : 1 + (i % 4);
-    const rent = 400 + (i % 6) * 150 + (bedrooms ?? 2) * 80;
+  // --- Buildings: multi-tenant assets with one shared meter each -----------
+  const buildingA = await prisma.building.create({
+    data: {
+      name: "Podil Business Center",
+      address: "12 Skovorody St",
+      city: "Kyiv",
+      latitude: jitter(CITY_CENTER.lat, 0.02),
+      longitude: jitter(CITY_CENTER.lng, 0.02),
+      totalAreaSqm: 780,
+      yearBuilt: 2011,
+      description: "Multi-tenant office building on a single shared electricity meter.",
+    },
+  });
 
+  const buildingB = await prisma.building.create({
+    data: {
+      name: "Khreshchatyk Retail Row",
+      address: "45 Khreshchatyk St",
+      city: "Kyiv",
+      latitude: jitter(CITY_CENTER.lat, 0.02),
+      longitude: jitter(CITY_CENTER.lng, 0.02),
+      totalAreaSqm: 420,
+      yearBuilt: 2005,
+      description: "Ground-floor retail units on a single shared water meter.",
+    },
+  });
+
+  const properties = [];
+
+  const buildingAUnits = [
+    { unit: "201", area: 42, type: "OFFICE" },
+    { unit: "202", area: 58, type: "OFFICE" },
+    { unit: "203", area: 35, type: "OFFICE" },
+    { unit: "204", area: 71, type: "OFFICE" },
+    { unit: "301", area: 44, type: "OFFICE" },
+    { unit: "302", area: 63, type: "OFFICE" },
+    { unit: "303", area: 39, type: "MEDICAL" },
+    { unit: "304", area: 52, type: "OFFICE" }, // left vacant
+  ];
+
+  for (let i = 0; i < buildingAUnits.length; i++) {
+    const u = buildingAUnits[i];
     const property = await prisma.property.create({
       data: {
-        referenceCode: `PM-${pad(1000 + i)}`,
-        title: `${type === "COMMERCIAL" ? "Retail Unit" : bedrooms + "BR Apartment"} — ${STREETS[i % STREETS.length]} ${10 + i}`,
-        description: "Well-maintained rental unit, managed under a standard lease agreement.",
+        referenceCode: `PM-${pad(1000 + properties.length)}`,
+        title: `${u.type === "MEDICAL" ? "Clinic" : "Office"} Suite ${u.unit}`,
+        description: `Unit ${u.unit} inside Podil Business Center.`,
+        address: buildingA.address,
+        city: "Kyiv",
+        state: "Kyiv Oblast",
+        zipCode: "01001",
+        latitude: buildingA.latitude,
+        longitude: buildingA.longitude,
+        price: Math.round(u.area * 18),
+        type: u.type,
+        listingType: "RENT",
+        status: i === buildingAUnits.length - 1 ? "AVAILABLE" : "RENTED",
+        areaSqm: u.area,
+        yearBuilt: 2011,
+        agentId: agents[i % agents.length].id,
+        buildingId: buildingA.id,
+        unitNumber: u.unit,
+      },
+    });
+    properties.push(property);
+  }
+
+  const buildingBUnits = [
+    { unit: "A1", area: 38, type: "SHOP" },
+    { unit: "A2", area: 52, type: "CAFE" },
+    { unit: "A3", area: 29, type: "SHOP" },
+    { unit: "B1", area: 64, type: "RESTAURANT" },
+    { unit: "B2", area: 33, type: "SALON" },
+    { unit: "B3", area: 45, type: "SHOP" },
+  ];
+
+  for (let i = 0; i < buildingBUnits.length; i++) {
+    const u = buildingBUnits[i];
+    const property = await prisma.property.create({
+      data: {
+        referenceCode: `PM-${pad(1000 + properties.length)}`,
+        title: `${titleCase(u.type)} — Unit ${u.unit}`,
+        description: `Ground-floor retail unit ${u.unit} in Khreshchatyk Retail Row.`,
+        address: buildingB.address,
+        city: "Kyiv",
+        state: "Kyiv Oblast",
+        zipCode: "01001",
+        latitude: buildingB.latitude,
+        longitude: buildingB.longitude,
+        price: Math.round(u.area * 24),
+        type: u.type,
+        listingType: "RENT",
+        status: "RENTED",
+        areaSqm: u.area,
+        yearBuilt: 2005,
+        agentId: agents[i % agents.length].id,
+        buildingId: buildingB.id,
+        unitNumber: u.unit,
+      },
+    });
+    properties.push(property);
+  }
+
+  // --- Standalone commercial properties, each on its own meters ------------
+  for (let i = 0; i < 18; i++) {
+    const type = STANDALONE_TYPES[i % STANDALONE_TYPES.length];
+    const area = 40 + (i % 6) * 25;
+    const property = await prisma.property.create({
+      data: {
+        referenceCode: `PM-${pad(1000 + properties.length)}`,
+        title: `${titleCase(type)} — ${STREETS[i % STREETS.length]} ${10 + i}`,
+        description: "Standalone commercial property with its own utility meters.",
         address: `${10 + i} ${STREETS[i % STREETS.length]}`,
         city: "Kyiv",
         state: "Kyiv Oblast",
         zipCode: `010${10 + (i % 90)}`,
         latitude: jitter(CITY_CENTER.lat, 0.09),
         longitude: jitter(CITY_CENTER.lng, 0.14),
-        price: rent,
+        price: Math.round(area * (14 + (i % 5) * 3)),
         type,
         listingType: "RENT",
-        status: i % 5 === 0 ? "AVAILABLE" : "RENTED",
-        bedrooms,
-        bathrooms: type === "COMMERCIAL" ? null : 1,
-        areaSqft: 450 + (bedrooms ?? 3) * 220,
+        status: i % 6 === 0 ? "AVAILABLE" : "RENTED",
+        areaSqm: area,
         yearBuilt: 1998 + (i % 25),
         featured: i % 8 === 0,
         agentId: agents[i % agents.length].id,
@@ -185,14 +282,16 @@ async function main() {
     ],
   });
 
-  // Create active leases (with auto-generated rent payment schedules) for the rented units.
+  // --- Leases (with auto-generated rent payment schedules) -----------------
   const rentedProperties = properties.filter((p) => p.status === "RENTED");
   const monthNames = (d: Date) => d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const now = new Date();
 
   for (let i = 0; i < rentedProperties.length; i++) {
     const property = rentedProperties[i];
     // Deliberately reuse the first few tenants across several units so the
-    // portfolio view has real multi-property tenants to show.
+    // portfolio view has real multi-property tenants — including chains
+    // holding units inside the same managed building.
     const tenant = i < 6 ? tenants[i % 2] : tenants[i % tenants.length];
     const start = new Date();
     start.setMonth(start.getMonth() - 3);
@@ -210,23 +309,20 @@ async function main() {
         paymentDay: 1 + (i % 5),
         frequency: "MONTHLY",
         status: "ACTIVE",
-        terms: "Standard 12-month residential lease. Tenant responsible for utilities.",
+        terms: "Standard 12-month commercial lease.",
         propertyId: property.id,
         tenantId: tenant.id,
         agentId: agents[i % agents.length].id,
       },
     });
 
-    // Build a monthly payment schedule from lease start through 2 months from now.
     const cursor = new Date(start.getFullYear(), start.getMonth(), lease.paymentDay);
     const scheduleEnd = new Date();
     scheduleEnd.setMonth(scheduleEnd.getMonth() + 2);
-    const now = new Date();
 
     const payments = [];
     while (cursor <= scheduleEnd && cursor <= end) {
       const isPast = cursor < now;
-      // Most past payments are paid; a few are left overdue to populate the dashboard.
       const overdue = isPast && i % 6 === 0 && payments.length === 0;
       payments.push({
         dueDate: new Date(cursor),
@@ -243,53 +339,112 @@ async function main() {
       await prisma.rentPayment.createMany({ data: payments });
     }
 
-    // Utility bills computed through each provider's tariff formula, so the
-    // stored line breakdown matches what the calculator produces at runtime.
+    // Standalone units carry their own meters and get individual bills.
+    // Units inside a managed building share one meter instead — see below.
+    if (!property.buildingId) {
+      const period = now.toISOString().slice(0, 7);
+      const dueDate = new Date(now.getFullYear(), now.getMonth(), 20);
+
+      const elecPrevious = 4000 + i * 137;
+      const elecUsage = 180 + (i % 7) * 45;
+      const elecLines = calculateBillLines(electricity.components, elecUsage);
+      await prisma.utilityBill.create({
+        data: {
+          type: "ELECTRICITY",
+          period,
+          dueDate,
+          status: i % 7 === 0 ? "OVERDUE" : i % 3 === 0 ? "UNPAID" : "PAID",
+          paidDate: i % 3 === 0 && i % 7 !== 0 ? new Date() : null,
+          propertyId: property.id,
+          providerId: electricity.id,
+          previousReading: elecPrevious,
+          currentReading: elecPrevious + elecUsage,
+          consumption: elecUsage,
+          amount: sumLines(elecLines),
+          lines: { create: elecLines },
+        },
+      });
+
+      const waterPrevious = 300 + i * 11;
+      const waterUsage = 6 + (i % 5) * 2;
+      const waterLines = calculateBillLines(water.components, waterUsage);
+      await prisma.utilityBill.create({
+        data: {
+          type: "WATER",
+          period,
+          dueDate,
+          status: i % 4 === 0 ? "UNPAID" : "PAID",
+          paidDate: i % 4 !== 0 ? new Date() : null,
+          propertyId: property.id,
+          providerId: water.id,
+          previousReading: waterPrevious,
+          currentReading: waterPrevious + waterUsage,
+          consumption: waterUsage,
+          amount: sumLines(waterLines),
+          lines: { create: waterLines },
+        },
+      });
+    }
+  }
+
+  // --- Shared-meter building bills: one bill, split across occupied units --
+  async function createBuildingBill(
+    building: { id: string },
+    provider: { id: string; components: any[] },
+    type: string,
+    method: "BY_AREA" | "EQUAL",
+    usageEstimate: number
+  ) {
+    const occupiedUnits = await prisma.property.findMany({
+      where: { buildingId: building.id, leases: { some: { status: "ACTIVE" } } },
+      select: { id: true, title: true, unitNumber: true, areaSqm: true },
+    });
+    if (occupiedUnits.length === 0) return;
+
     const period = now.toISOString().slice(0, 7);
     const dueDate = new Date(now.getFullYear(), now.getMonth(), 20);
+    const lines = calculateBillLines(provider.components, usageEstimate);
+    const amount = sumLines(lines);
+    const shares = allocateBill(
+      amount,
+      occupiedUnits.map((u) => ({ id: u.id, title: u.unitNumber ? `Unit ${u.unitNumber}` : u.title, areaSqm: u.areaSqm })),
+      method
+    );
 
-    const elecPrevious = 4000 + i * 137;
-    const elecUsage = 180 + (i % 7) * 45;
-    const elecLines = calculateBillLines(electricity.components, elecUsage);
-
-    await prisma.utilityBill.create({
+    const parent = await prisma.utilityBill.create({
       data: {
-        type: "ELECTRICITY",
+        type,
         period,
         dueDate,
-        status: i % 7 === 0 ? "OVERDUE" : i % 3 === 0 ? "UNPAID" : "PAID",
-        paidDate: i % 3 === 0 && i % 7 !== 0 ? new Date() : null,
-        propertyId: property.id,
-        providerId: electricity.id,
-        previousReading: elecPrevious,
-        currentReading: elecPrevious + elecUsage,
-        consumption: elecUsage,
-        amount: sumLines(elecLines),
-        lines: { create: elecLines },
+        status: "UNPAID",
+        buildingId: building.id,
+        allocationMethod: method,
+        providerId: provider.id,
+        consumption: usageEstimate,
+        amount,
+        lines: { create: lines },
       },
     });
 
-    const waterPrevious = 300 + i * 11;
-    const waterUsage = 6 + (i % 5) * 2;
-    const waterLines = calculateBillLines(water.components, waterUsage);
-
-    await prisma.utilityBill.create({
-      data: {
-        type: "WATER",
+    await prisma.utilityBill.createMany({
+      data: shares.map((share, idx) => ({
+        type,
         period,
         dueDate,
-        status: i % 4 === 0 ? "UNPAID" : "PAID",
-        paidDate: i % 4 !== 0 ? new Date() : null,
-        propertyId: property.id,
-        providerId: water.id,
-        previousReading: waterPrevious,
-        currentReading: waterPrevious + waterUsage,
-        consumption: waterUsage,
-        amount: sumLines(waterLines),
-        lines: { create: waterLines },
-      },
+        status: idx % 3 === 0 ? "PAID" : idx % 5 === 0 ? "OVERDUE" : "UNPAID",
+        paidDate: idx % 3 === 0 ? new Date() : null,
+        propertyId: share.propertyId,
+        buildingId: building.id,
+        parentBillId: parent.id,
+        shareInfo: share.shareInfo,
+        providerId: provider.id,
+        amount: share.amount,
+      })),
     });
   }
+
+  await createBuildingBill(buildingA, electricity, "ELECTRICITY", "BY_AREA", 2400);
+  await createBuildingBill(buildingB, water, "WATER", "EQUAL", 48);
 
   // A couple of deals in the prospecting pipeline (independent of signed leases).
   const buyer = tenants[0];
@@ -325,7 +480,7 @@ async function main() {
   await prisma.activity.create({
     data: {
       type: "NOTE",
-      content: "Portfolio seeded with demo leases, rent schedules, and utility bills.",
+      content: "Portfolio seeded with buildings, shared-meter bills, and tariff-computed utility charges.",
       agentId: admin.id,
       clientId: buyer.id,
     },
@@ -333,7 +488,7 @@ async function main() {
 
   // Leave one bill mid-confirmation (proof submitted, one of two sign-offs in)
   // so the dual-control queue isn't empty on first load.
-  const pendingBill = await prisma.utilityBill.findFirst({ where: { status: "UNPAID" } });
+  const pendingBill = await prisma.utilityBill.findFirst({ where: { status: "UNPAID", parentBillId: null } });
   if (pendingBill) {
     await prisma.document.create({
       data: {
@@ -361,8 +516,8 @@ async function main() {
     include: { _count: { select: { leases: true } } },
   });
 
-  console.log(`Seed complete: ${properties.length} properties, ${rentedProperties.length} active leases.`);
-  console.log(`Utility providers: 3 (with per-unit / fixed / percent tariff components).`);
+  console.log(`Seed complete: ${properties.length} properties (2 buildings, ${properties.length - buildingAUnits.length - buildingBUnits.length} standalone), ${rentedProperties.length} active leases.`);
+  console.log(`Utility providers: 3. Shared-meter bills: Podil Business Center (BY_AREA), Khreshchatyk Retail Row (EQUAL).`);
   console.log(`Multi-property tenant example: ${multiUnit?.name} holds ${multiUnit?._count.leases} leases.`);
   console.log("Logins (all password123): admin@crm.local, agent@crm.local, accountant@crm.local");
 }

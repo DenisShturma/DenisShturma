@@ -7,6 +7,19 @@ import { requireAuth } from "../middleware/auth";
 const router = Router();
 router.use(requireAuth);
 
+const PROPERTY_TYPES = [
+  "OFFICE",
+  "SHOP",
+  "RESTAURANT",
+  "CAFE",
+  "WAREHOUSE",
+  "SALON",
+  "MEDICAL",
+  "GYM",
+  "KIOSK",
+  "OTHER",
+] as const;
+
 const propertySchema = z.object({
   referenceCode: z.string().optional().nullable(),
   title: z.string().min(1),
@@ -18,17 +31,17 @@ const propertySchema = z.object({
   latitude: z.number().min(-90).max(90).optional().nullable(),
   longitude: z.number().min(-180).max(180).optional().nullable(),
   price: z.number().nonnegative(),
-  type: z.enum(["HOUSE", "APARTMENT", "CONDO", "TOWNHOUSE", "LAND", "COMMERCIAL"]).optional(),
+  type: z.enum(PROPERTY_TYPES).optional(),
   listingType: z.enum(["SALE", "RENT"]).optional(),
   status: z.enum(["AVAILABLE", "PENDING", "SOLD", "RENTED", "OFF_MARKET"]).optional(),
-  bedrooms: z.number().int().nonnegative().optional().nullable(),
-  bathrooms: z.number().nonnegative().optional().nullable(),
-  areaSqft: z.number().nonnegative().optional().nullable(),
+  areaSqm: z.number().nonnegative().optional().nullable(),
   yearBuilt: z.number().int().optional().nullable(),
   images: z.array(z.string()).optional(),
   featured: z.boolean().optional(),
   agentId: z.string().optional(),
   ownerId: z.string().optional().nullable(),
+  buildingId: z.string().optional().nullable(),
+  unitNumber: z.string().optional().nullable(),
 });
 
 function serialize(property: any) {
@@ -36,7 +49,7 @@ function serialize(property: any) {
 }
 
 function buildWhere(query: Record<string, string | undefined>) {
-  const { search, status, type, listingType, minPrice, maxPrice, agentId } = query;
+  const { search, status, type, listingType, minPrice, maxPrice, agentId, buildingId, unassigned } = query;
   return {
     AND: [
       search
@@ -53,6 +66,8 @@ function buildWhere(query: Record<string, string | undefined>) {
       type ? { type: type as any } : {},
       listingType ? { listingType: listingType as any } : {},
       agentId ? { agentId } : {},
+      buildingId ? { buildingId } : {},
+      unassigned === "true" ? { buildingId: null } : {},
       minPrice ? { price: { gte: Number(minPrice) } } : {},
       maxPrice ? { price: { lte: Number(maxPrice) } } : {},
     ],
@@ -77,6 +92,7 @@ router.get(
         status: true,
         listingType: true,
         price: true,
+        building: { select: { id: true, name: true } },
       },
     });
     res.json(properties.filter((p) => p.latitude != null && p.longitude != null));
@@ -98,6 +114,7 @@ router.get(
         include: {
           agent: { select: { id: true, name: true, avatarColor: true } },
           owner: { select: { id: true, name: true } },
+          building: { select: { id: true, name: true } },
           _count: { select: { deals: true, leases: true } },
         },
         orderBy: { createdAt: "desc" },
@@ -124,12 +141,21 @@ router.get(
       include: {
         agent: { select: { id: true, name: true, avatarColor: true } },
         owner: { select: { id: true, name: true } },
+        building: {
+          select: {
+            id: true,
+            name: true,
+            address: true,
+            totalAreaSqm: true,
+            units: { select: { id: true, unitNumber: true, title: true } },
+          },
+        },
         deals: { include: { client: true } },
         leases: {
           include: { tenant: { select: { id: true, name: true } } },
           orderBy: { startDate: "desc" },
         },
-        utilityBills: { orderBy: { dueDate: "desc" } },
+        utilityBills: { where: { parentBillId: null }, orderBy: { dueDate: "desc" } },
         documents: {
           select: { id: true, title: true, category: true, fileName: true, size: true, createdAt: true },
           orderBy: { createdAt: "desc" },

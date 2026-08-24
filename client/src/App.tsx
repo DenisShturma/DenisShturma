@@ -6,6 +6,8 @@ import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
 import Properties from "./pages/Properties";
 import PropertyDetail from "./pages/PropertyDetail";
+import Buildings from "./pages/Buildings";
+import BuildingDetail from "./pages/BuildingDetail";
 import Clients from "./pages/Clients";
 import ClientDetail from "./pages/ClientDetail";
 import Deals from "./pages/Deals";
@@ -30,6 +32,8 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/properties" element={<Properties />} />
           <Route path="/properties/:id" element={<PropertyDetail />} />
+          <Route path="/buildings" element={<Buildings />} />
+          <Route path="/buildings/:id" element={<BuildingDetail />} />
           <Route path="/map" element={<MapView />} />
           <Route path="/leases" element={<Leases />} />
           <Route path="/leases/:id" element={<LeaseDetail />} />

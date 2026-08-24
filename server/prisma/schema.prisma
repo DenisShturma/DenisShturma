@@ -16,7 +16,8 @@ datasource db {
 //   Role: ADMIN | AGENT
 //   ClientType: BUYER | SELLER | RENTER | LANDLORD
 //   ClientStatus: LEAD | ACTIVE | CLOSED | LOST
-//   PropertyType: HOUSE | APARTMENT | CONDO | TOWNHOUSE | LAND | COMMERCIAL
+//   PropertyType (all commercial): OFFICE | SHOP | RESTAURANT | CAFE | WAREHOUSE |
+//     SALON | MEDICAL | GYM | KIOSK | OTHER
 //   ListingType: SALE | RENT
 //   PropertyStatus: AVAILABLE | PENDING | SOLD | RENTED | OFF_MARKET
 //   DealStage: NEW | CONTACTED | NEGOTIATION | UNDER_CONTRACT | CLOSED_WON | CLOSED_LOST
@@ -30,6 +31,7 @@ datasource db {
 //   UtilityBillStatus: UNPAID | AWAITING_CONFIRMATION | PAID | OVERDUE
 //   DocumentCategory: CONTRACT | ID | INSURANCE | INSPECTION | INVOICE | PAYMENT_PROOF | OTHER
 //   TariffCalcType: PER_UNIT | FIXED | PERCENT
+//   AllocationMethod: BY_AREA | EQUAL
 
 model User {
   id           String   @id @default(cuid())
@@ -76,6 +78,26 @@ model Client {
   leases             Lease[]
 }
 
+// A building the company manages as one asset: a business center, a market
+// row, a mall floor. Holds many leasable units (Property records) — or a
+// property can stand alone with no building at all (single-tenant place).
+model Building {
+  id           String   @id @default(cuid())
+  name         String
+  address      String
+  city         String
+  latitude     Float?
+  longitude    Float?
+  totalAreaSqm Float?
+  description  String?
+  yearBuilt    Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  units        Property[]
+  utilityBills UtilityBill[]
+}
+
 model Property {
   id            String         @id @default(cuid())
   referenceCode String?        @unique // short code for fast lookup, e.g. "PM-0142"
@@ -88,17 +110,20 @@ model Property {
   latitude      Float?
   longitude     Float?
   price         Float
-  type          String         @default("HOUSE")
-  listingType   String         @default("SALE")
+  type          String         @default("SHOP")
+  listingType   String         @default("RENT")
   status        String         @default("AVAILABLE")
-  bedrooms      Int?
-  bathrooms     Float?
-  areaSqft      Float?
+  areaSqm       Float?
   yearBuilt     Int?
   images        String?        // JSON-encoded array of image URLs
   featured      Boolean        @default(false)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
+
+  // Unit inside a managed building; null for standalone properties.
+  building   Building? @relation(fields: [buildingId], references: [id])
+  buildingId String?
+  unitNumber String?
 
   agent   User   @relation(fields: [agentId], references: [id])
   agentId String
@@ -238,8 +263,21 @@ model UtilityBill {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  property   Property @relation(fields: [propertyId], references: [id])
-  propertyId String
+  // A bill targets either one unit (propertyId) or a whole building sharing
+  // one meter (buildingId). A building bill is split into per-unit child
+  // bills; each child carries its share and pays through the normal flow.
+  property   Property? @relation(fields: [propertyId], references: [id])
+  propertyId String?
+
+  building   Building? @relation(fields: [buildingId], references: [id])
+  buildingId String?
+
+  parent       UtilityBill?  @relation("BillAllocation", fields: [parentBillId], references: [id], onDelete: Cascade)
+  parentBillId String?
+  children     UtilityBill[] @relation("BillAllocation")
+
+  allocationMethod String? // BY_AREA | EQUAL — set on the parent building bill
+  shareInfo        String? // human-readable share on a child, e.g. "82 m² of 640 m² (12.8%)"
 
   provider   UtilityProvider? @relation(fields: [providerId], references: [id])
   providerId String?

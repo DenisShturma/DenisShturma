@@ -17,6 +17,8 @@ import documentRoutes from "./routes/document.routes";
 import providerRoutes from "./routes/provider.routes";
 import settingsRoutes from "./routes/settings.routes";
 import statsRoutes from "./routes/stats.routes";
+import buildingRoutes from "./routes/building.routes";
+import ratesRoutes from "./routes/rates.routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 
 const app = express();
@@ -42,6 +44,8 @@ app.use("/api/documents", documentRoutes);
 app.use("/api/providers", providerRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/stats", statsRoutes);
+app.use("/api/buildings", buildingRoutes);
+app.use("/api/rates", ratesRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

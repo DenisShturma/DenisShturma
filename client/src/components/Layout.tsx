@@ -13,6 +13,7 @@ export default function Layout() {
     { to: "/", label: t("nav.dashboard"), icon: "📊", end: true },
     { to: "/statistics", label: t("nav.statistics"), icon: "📈" },
     { to: "/properties", label: t("nav.properties"), icon: "🏠" },
+    { to: "/buildings", label: t("nav.buildings"), icon: "🏢" },
     { to: "/map", label: t("nav.map"), icon: "🗺️" },
     { to: "/leases", label: t("nav.leases"), icon: "📄" },
     { to: "/utilities", label: t("nav.utilities"), icon: "💡" },

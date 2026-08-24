@@ -59,6 +59,12 @@ export default function PropertyDetail() {
           <p className="text-sm text-slate-400">
             {property.address}, {property.city}
           </p>
+          {property.building && (
+            <Link to={`/buildings/${property.building.id}`} className="text-sm text-brand-600 hover:underline">
+              {t("properties.partOfBuilding")} {property.building.name}
+              {property.unitNumber && ` · #${property.unitNumber}`}
+            </Link>
+          )}
           <div className="mt-2 flex flex-wrap gap-2">
             <Badge value={property.status} />
             <Badge value={property.type} />
@@ -83,22 +89,10 @@ export default function PropertyDetail() {
             <h2 className="mb-4 text-sm font-semibold text-slate-700">{t("properties.overview")}</h2>
             {property.description && <p className="mb-4 text-sm text-slate-600">{property.description}</p>}
             <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              {property.bedrooms != null && (
-                <div>
-                  <p className="text-xs text-slate-400">{t("properties.bedrooms")}</p>
-                  <p className="font-medium text-slate-700">{property.bedrooms}</p>
-                </div>
-              )}
-              {property.bathrooms != null && (
-                <div>
-                  <p className="text-xs text-slate-400">{t("properties.bathrooms")}</p>
-                  <p className="font-medium text-slate-700">{property.bathrooms}</p>
-                </div>
-              )}
-              {property.areaSqft != null && (
+              {property.areaSqm != null && (
                 <div>
                   <p className="text-xs text-slate-400">{t("properties.area")}</p>
-                  <p className="font-medium text-slate-700">{property.areaSqft}</p>
+                  <p className="font-medium text-slate-700">{property.areaSqm} m²</p>
                 </div>
               )}
               {property.yearBuilt != null && (

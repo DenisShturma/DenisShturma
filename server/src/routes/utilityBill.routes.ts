@@ -6,6 +6,8 @@ import { requireAuth } from "../middleware/auth";
 import { calculateBillLines, sumLines } from "../lib/tariff";
 import { confirmPayment, rejectPayment } from "../lib/paymentConfirmation";
 import { getSettings } from "../lib/settings";
+import { allocateBill, AllocationError } from "../lib/allocation";
+import { ApiError } from "../middleware/errorHandler";
 
 const router = Router();
 router.use(requireAuth);
@@ -16,7 +18,10 @@ const billSchema = z.object({
   dueDate: z.string().datetime(),
   status: z.enum(["UNPAID", "AWAITING_CONFIRMATION", "PAID", "OVERDUE"]).optional(),
   notes: z.string().optional(),
-  propertyId: z.string(),
+  // Exactly one of these: a single unit, or a whole building on one meter.
+  propertyId: z.string().optional(),
+  buildingId: z.string().optional(),
+  allocationMethod: z.enum(["BY_AREA", "EQUAL"]).optional(),
   providerId: z.string().optional().nullable(),
   previousReading: z.number().optional().nullable(),
   currentReading: z.number().optional().nullable(),
@@ -26,7 +31,20 @@ const billSchema = z.object({
 });
 
 const BILL_INCLUDE = {
-  property: { select: { id: true, title: true, address: true, referenceCode: true } },
+  property: {
+    select: { id: true, title: true, address: true, referenceCode: true, unitNumber: true, buildingId: true },
+  },
+  building: { select: { id: true, name: true, address: true } },
+  parent: { select: { id: true, amount: true, allocationMethod: true, building: { select: { id: true, name: true } } } },
+  children: {
+    select: {
+      id: true,
+      amount: true,
+      status: true,
+      shareInfo: true,
+      property: { select: { id: true, title: true, unitNumber: true, referenceCode: true } },
+    },
+  },
   provider: { select: { id: true, name: true, unitLabel: true, type: true } },
   lines: { orderBy: { sortOrder: "asc" } },
   proofs: {
@@ -50,7 +68,10 @@ function resolveConsumption(data: { consumption?: number | null; previousReading
 router.get(
   "/",
   asyncHandler(async (req, res) => {
-    const { propertyId, status, type, period, providerId } = req.query as Record<string, string | undefined>;
+    const { propertyId, status, type, period, providerId, buildingId } = req.query as Record<
+      string,
+      string | undefined
+    >;
 
     const [bills, settings] = await Promise.all([
       prisma.utilityBill.findMany({
@@ -61,6 +82,7 @@ router.get(
             type ? { type } : {},
             period ? { period } : {},
             providerId ? { providerId } : {},
+            buildingId ? { buildingId } : {},
           ],
         },
         include: BILL_INCLUDE,
@@ -88,6 +110,9 @@ router.post(
   "/",
   asyncHandler(async (req, res) => {
     const data = billSchema.parse(req.body);
+    if (!data.propertyId && !data.buildingId) {
+      throw new ApiError(400, "A bill must target a property or a building");
+    }
     const consumption = resolveConsumption(data);
 
     // With a provider attached the total comes from its tariff formula;
@@ -104,6 +129,79 @@ router.post(
       amount = sumLines(lines);
     }
 
+    // --- Building bill: one meter, split across occupied units --------------
+    if (data.buildingId) {
+      const method = data.allocationMethod ?? "BY_AREA";
+      const building = await prisma.building.findUniqueOrThrow({
+        where: { id: data.buildingId },
+        include: {
+          units: {
+            include: { leases: { where: { status: "ACTIVE" }, select: { id: true } } },
+          },
+        },
+      });
+
+      // The bill lands on tenants, so only units under an active lease share
+      // it; vacancy cost stays with the parent bill (visible as the gap).
+      const occupied = building.units.filter((u) => u.leases.length > 0);
+      if (occupied.length === 0) {
+        throw new ApiError(400, "This building has no units under an active lease to allocate the bill to");
+      }
+
+      let shares;
+      try {
+        shares = allocateBill(
+          amount,
+          occupied.map((u) => ({ id: u.id, title: u.unitNumber ? `#${u.unitNumber} ${u.title}` : u.title, areaSqm: u.areaSqm })),
+          method
+        );
+      } catch (err) {
+        if (err instanceof AllocationError) throw new ApiError(400, err.message);
+        throw err;
+      }
+
+      const parent = await prisma.utilityBill.create({
+        data: {
+          type: data.type,
+          period: data.period,
+          dueDate: new Date(data.dueDate),
+          status: "UNPAID",
+          notes: data.notes,
+          buildingId: building.id,
+          allocationMethod: method,
+          providerId: data.providerId || null,
+          previousReading: data.previousReading,
+          currentReading: data.currentReading,
+          consumption,
+          amount,
+          lines: lines.length > 0 ? { create: lines } : undefined,
+        },
+      });
+
+      await prisma.utilityBill.createMany({
+        data: shares.map((share) => ({
+          type: data.type ?? "OTHER",
+          period: data.period,
+          dueDate: new Date(data.dueDate),
+          status: "UNPAID",
+          propertyId: share.propertyId,
+          buildingId: building.id,
+          parentBillId: parent.id,
+          shareInfo: share.shareInfo,
+          providerId: data.providerId || null,
+          amount: share.amount,
+        })),
+      });
+
+      const full = await prisma.utilityBill.findUniqueOrThrow({
+        where: { id: parent.id },
+        include: BILL_INCLUDE,
+      });
+      res.status(201).json(full);
+      return;
+    }
+
+    // --- Single-unit bill ----------------------------------------------------
     const bill = await prisma.utilityBill.create({
       data: {
         type: data.type,

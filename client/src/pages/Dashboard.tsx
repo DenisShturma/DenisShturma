@@ -7,6 +7,7 @@ import { useLanguage } from "../context/LanguageContext";
 import StatCard from "../components/StatCard";
 import Badge from "../components/Badge";
 import Avatar from "../components/Avatar";
+import ExchangeRateWidget from "../components/ExchangeRateWidget";
 import { formatCurrency, formatDate } from "../utils/format";
 
 export default function Dashboard() {
@@ -32,6 +33,27 @@ export default function Dashboard() {
       <div>
         <h1 className="text-2xl font-semibold text-slate-800">{t("dashboard.title")}</h1>
         <p className="text-sm text-slate-400">{t("dashboard.subtitle")}</p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard
+          label={t("dashboard.dueThisWeek")}
+          value={String(summary.actionQueue.dueThisWeekRentCount + summary.actionQueue.dueThisWeekUtilityCount)}
+          hint={`${summary.actionQueue.dueThisWeekRentCount} ${t("dashboard.rentDue")} · ${summary.actionQueue.dueThisWeekUtilityCount} ${t("dashboard.utilityDue")}`}
+          icon="📅"
+        />
+        <StatCard
+          label={t("dashboard.awaitingYourConfirmation")}
+          value={String(summary.actionQueue.myConfirmationsCount)}
+          hint={t("payments.confirm")}
+          icon="✍️"
+        />
+        <StatCard
+          label={t("dashboard.buildingOccupancy")}
+          value={`${summary.buildingsOccupancy.rate.toFixed(0)}%`}
+          hint={`${summary.buildingsOccupancy.occupiedUnits}/${summary.buildingsOccupancy.totalUnits}`}
+          icon="🏢"
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -106,6 +128,32 @@ export default function Dashboard() {
             {t("nav.leases")} →
           </Link>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-100 lg:col-span-2">
+          <h2 className="mb-4 text-sm font-semibold text-slate-700">{t("dashboard.actionQueue")}</h2>
+          <div className="space-y-2">
+            {summary.actionQueue.myConfirmations.length === 0 && (
+              <p className="text-sm text-slate-400">{t("dashboard.noActionsNeeded")}</p>
+            )}
+            {summary.actionQueue.myConfirmations.map((item) => (
+              <Link
+                key={`${item.kind}-${item.id}`}
+                to={item.kind === "rent" ? `/leases/${item.leaseId}` : "/utilities"}
+                className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2 text-sm hover:bg-slate-50"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-slate-700">{item.label}</p>
+                  <p className="text-xs text-slate-400">{t(item.kind === "rent" ? "nav.leases" : "nav.utilities")}</p>
+                </div>
+                <span className="shrink-0 font-medium text-slate-700">{formatCurrency(item.amount, lang)}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        <ExchangeRateWidget />
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

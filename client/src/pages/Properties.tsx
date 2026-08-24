@@ -2,12 +2,14 @@ import { FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
 import { api } from "../api/client";
-import { Paginated, Property } from "../types";
+import { Building, Paginated, Property } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 import Modal from "../components/Modal";
 import Badge from "../components/Badge";
 import MapPicker from "../components/MapPicker";
 import { formatCurrency } from "../utils/format";
+
+const PROPERTY_TYPES = ["OFFICE", "SHOP", "RESTAURANT", "CAFE", "WAREHOUSE", "SALON", "MEDICAL", "GYM", "KIOSK", "OTHER"];
 
 const EMPTY_FORM = {
   referenceCode: "",
@@ -17,15 +19,15 @@ const EMPTY_FORM = {
   state: "",
   zipCode: "",
   price: "",
-  type: "APARTMENT",
+  type: "SHOP",
   listingType: "RENT",
   status: "AVAILABLE",
-  bedrooms: "",
-  bathrooms: "",
-  areaSqft: "",
+  areaSqm: "",
   description: "",
   latitude: null as number | null,
   longitude: null as number | null,
+  buildingId: "",
+  unitNumber: "",
 };
 
 const PAGE_SIZE = 12;
@@ -33,6 +35,7 @@ const PAGE_SIZE = 12;
 export default function Properties() {
   const { t, lang } = useLanguage();
   const [result, setResult] = useState<Paginated<Property> | null>(null);
+  const [buildings, setBuildings] = useState<Building[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
@@ -58,6 +61,10 @@ export default function Properties() {
   }, [search, statusFilter, typeFilter, page]);
 
   useEffect(() => {
+    api.get<Building[]>("/buildings").then((res) => setBuildings(res.data));
+  }, []);
+
+  useEffect(() => {
     setPage(1);
   }, [search, statusFilter, typeFilter]);
 
@@ -80,12 +87,12 @@ export default function Properties() {
       type: property.type,
       listingType: property.listingType,
       status: property.status,
-      bedrooms: property.bedrooms?.toString() || "",
-      bathrooms: property.bathrooms?.toString() || "",
-      areaSqft: property.areaSqft?.toString() || "",
+      areaSqm: property.areaSqm?.toString() || "",
       description: property.description || "",
       latitude: property.latitude ?? null,
       longitude: property.longitude ?? null,
+      buildingId: property.buildingId || "",
+      unitNumber: property.unitNumber || "",
     });
     setShowModal(true);
   }
@@ -98,9 +105,9 @@ export default function Properties() {
         ...form,
         referenceCode: form.referenceCode || null,
         price: Number(form.price),
-        bedrooms: form.bedrooms ? Number(form.bedrooms) : null,
-        bathrooms: form.bathrooms ? Number(form.bathrooms) : null,
-        areaSqft: form.areaSqft ? Number(form.areaSqft) : null,
+        areaSqm: form.areaSqm ? Number(form.areaSqm) : null,
+        buildingId: form.buildingId || null,
+        unitNumber: form.buildingId ? form.unitNumber || null : null,
       };
       if (editing) {
         await api.put(`/properties/${editing.id}`, payload);
@@ -162,7 +169,7 @@ export default function Properties() {
           className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
         >
           <option value="">{t("properties.allTypes")}</option>
-          {["HOUSE", "APARTMENT", "CONDO", "TOWNHOUSE", "LAND", "COMMERCIAL"].map((tp) => (
+          {PROPERTY_TYPES.map((tp) => (
             <option key={tp} value={tp}>
               {tp}
             </option>
@@ -198,7 +205,7 @@ export default function Properties() {
               <thead className="bg-slate-50 text-xs uppercase text-slate-400">
                 <tr>
                   <th className="px-4 py-3">{t("properties.referenceCode")}</th>
-                  <th className="px-4 py-3">{t("properties.title")}</th>
+                  <th className="px-4 py-3">{t("properties.propertyTitle")}</th>
                   <th className="px-4 py-3">{t("properties.city")}</th>
                   <th className="px-4 py-3">{t("properties.type")}</th>
                   <th className="px-4 py-3">{t("properties.status")}</th>
@@ -214,7 +221,9 @@ export default function Properties() {
                       <Link to={`/properties/${property.id}`} className="font-medium text-slate-800 hover:text-brand-600">
                         {property.title}
                       </Link>
-                      <p className="text-xs text-slate-400">{property.address}</p>
+                      <p className="text-xs text-slate-400">
+                        {property.building ? `${property.building.name}${property.unitNumber ? ` · #${property.unitNumber}` : ""}` : property.address}
+                      </p>
                     </td>
                     <td className="px-4 py-2.5 text-slate-600">{property.city}</td>
                     <td className="px-4 py-2.5">
@@ -279,9 +288,13 @@ export default function Properties() {
               </div>
 
               <div className="mb-4 flex gap-4 text-sm text-slate-500">
-                {property.bedrooms != null && <span>{property.bedrooms} bd</span>}
-                {property.bathrooms != null && <span>{property.bathrooms} ba</span>}
-                {property.areaSqft != null && <span>{property.areaSqft} sqft</span>}
+                {property.areaSqm != null && <span>{property.areaSqm} m²</span>}
+                {property.building && (
+                  <span>
+                    {property.building.name}
+                    {property.unitNumber && ` #${property.unitNumber}`}
+                  </span>
+                )}
               </div>
 
               <div className="flex gap-2">
@@ -339,7 +352,7 @@ export default function Properties() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-600">{t("properties.title")}</label>
+              <label className="mb-1 block text-sm font-medium text-slate-600">{t("properties.propertyTitle")}</label>
               <input
                 required
                 value={form.title}
@@ -399,7 +412,7 @@ export default function Properties() {
                 onChange={(e) => setForm({ ...form, type: e.target.value })}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
-                {["HOUSE", "APARTMENT", "CONDO", "TOWNHOUSE", "LAND", "COMMERCIAL"].map((tp) => (
+                {PROPERTY_TYPES.map((tp) => (
                   <option key={tp} value={tp}>
                     {tp}
                   </option>
@@ -432,36 +445,41 @@ export default function Properties() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-600">{t("properties.bedrooms")}</label>
-              <input
-                type="number"
-                min="0"
-                value={form.bedrooms}
-                onChange={(e) => setForm({ ...form, bedrooms: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-600">{t("properties.bathrooms")}</label>
-              <input
-                type="number"
-                min="0"
-                step="0.5"
-                value={form.bathrooms}
-                onChange={(e) => setForm({ ...form, bathrooms: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
               <label className="mb-1 block text-sm font-medium text-slate-600">{t("properties.area")}</label>
               <input
                 type="number"
                 min="0"
-                value={form.areaSqft}
-                onChange={(e) => setForm({ ...form, areaSqft: e.target.value })}
+                value={form.areaSqm}
+                onChange={(e) => setForm({ ...form, areaSqm: e.target.value })}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-600">{t("properties.building")}</label>
+              <select
+                value={form.buildingId}
+                onChange={(e) => setForm({ ...form, buildingId: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                <option value="">{t("properties.selectBuilding")}</option>
+                {buildings.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {form.buildingId && (
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-600">{t("properties.unitNumber")}</label>
+                <input
+                  value={form.unitNumber}
+                  onChange={(e) => setForm({ ...form, unitNumber: e.target.value })}
+                  placeholder="201"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                />
+              </div>
+            )}
             <div className="col-span-2">
               <label className="mb-1 block text-sm font-medium text-slate-600">{t("properties.description")}</label>
               <textarea
