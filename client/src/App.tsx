@@ -18,6 +18,7 @@ import Utilities from "./pages/Utilities";
 import MapView from "./pages/MapView";
 import Providers from "./pages/Providers";
 import SettingsPage from "./pages/Settings";
+import Team from "./pages/Team";
 import Statistics from "./pages/Statistics";
 import ClientPortfolio from "./pages/ClientPortfolio";
 
@@ -46,6 +47,7 @@ export default function App() {
           <Route path="/statistics" element={<Statistics />} />
           <Route path="/providers" element={<Providers />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/team" element={<Team />} />
         </Route>
       </Route>
 

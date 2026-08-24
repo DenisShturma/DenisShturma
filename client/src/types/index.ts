@@ -7,7 +7,9 @@ export interface User {
   role: Role;
   phone?: string | null;
   avatarColor: string;
+  active?: boolean;
   createdAt: string;
+  _count?: { clients: number; properties: number; leases: number; deals: number };
 }
 
 export type ClientType = "BUYER" | "SELLER" | "RENTER" | "LANDLORD";

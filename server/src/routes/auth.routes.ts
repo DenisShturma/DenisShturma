@@ -21,7 +21,16 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
-function sanitizeUser(user: { id: string; name: string; email: string; role: string; phone: string | null; avatarColor: string; createdAt: Date }) {
+function sanitizeUser(user: {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  phone: string | null;
+  avatarColor: string;
+  active: boolean;
+  createdAt: Date;
+}) {
   return {
     id: user.id,
     name: user.name,
@@ -29,6 +38,7 @@ function sanitizeUser(user: { id: string; name: string; email: string; role: str
     role: user.role,
     phone: user.phone,
     avatarColor: user.avatarColor,
+    active: user.active,
     createdAt: user.createdAt,
   };
 }
@@ -74,6 +84,10 @@ router.post(
     const valid = await bcrypt.compare(data.password, user.passwordHash);
     if (!valid) {
       throw new ApiError(401, "Invalid email or password");
+    }
+
+    if (!user.active) {
+      throw new ApiError(403, "This account has been deactivated. Contact your administrator.");
     }
 
     const token = signToken({ userId: user.id, role: user.role as "ADMIN" | "AGENT" });

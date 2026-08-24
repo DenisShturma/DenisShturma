@@ -41,6 +41,10 @@ model User {
   role         String   @default("AGENT")
   phone        String?
   avatarColor  String   @default("#2563eb")
+  // Disabling login is the normal way to remove access — a user who owns
+  // clients, properties, leases, etc. can't be hard-deleted without leaving
+  // those records orphaned, so deactivation is the primary control.
+  active       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

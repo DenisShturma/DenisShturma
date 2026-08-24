@@ -22,8 +22,11 @@ export default function Layout() {
     { to: "/tasks", label: t("nav.tasks"), icon: "✅" },
   ];
 
+  const isAdmin = user?.role === "ADMIN";
+
   const ADMIN_NAV_ITEMS = [
     { to: "/providers", label: t("nav.providers"), icon: "🔌" },
+    ...(isAdmin ? [{ to: "/team", label: t("nav.team"), icon: "🛡️" }] : []),
     { to: "/settings", label: t("nav.settings"), icon: "⚙️" },
   ];
 

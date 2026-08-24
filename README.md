@@ -88,6 +88,14 @@ utility billing, live NBU exchange rates, and an interactive map. Bilingual
 - **Settings** (admin): company details, currency, and the payment controls —
   how many confirmations a payment needs, whether proof is mandatory, and
   whether self-confirmation is allowed — plus operational defaults.
+- **Team / admin panel** (admin): create new user accounts, assign roles
+  (Admin/Agent), reset a colleague's password, and deactivate or reactivate
+  access instead of deleting an account outright — since a user who owns
+  clients, properties, or leases can't be safely hard-deleted. Deactivated
+  users are blocked at login immediately (auth is checked live against the
+  database on every request, not just trusted from the JWT), and the last
+  remaining admin can't demote or delete themselves, so the company can
+  never get locked out.
 
 ## Getting started
 
@@ -151,7 +159,7 @@ server/
 client/
   src/pages/               # Dashboard, Statistics, Properties, PropertyDetail,
                             # Buildings, BuildingDetail, MapView, Leases,
-                            # LeaseDetail, Utilities, Providers, Settings,
+                            # LeaseDetail, Utilities, Providers, Settings, Team,
                             # Clients, ClientDetail, ClientPortfolio, Deals,
                             # Tasks, Login, Register
   src/components/          # Layout/Sidebar, Modal, Badge, Avatar, StatCard,
@@ -166,7 +174,11 @@ client/
 All routes below (except `/api/auth/*`) require `Authorization: Bearer <token>`.
 
 - `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`
-- `GET /api/users`
+- `GET /api/users`, `POST /api/users` (admin-only create), `PUT /api/users/:id`
+  (admin-only: name/phone/role/active — includes a last-admin guard),
+  `POST /api/users/:id/reset-password` (admin-only), `DELETE /api/users/:id`
+  (admin-only; blocked for self, the last admin, or a user who still owns
+  records — deactivate instead)
 - `GET|POST /api/clients`, `GET|PUT|DELETE /api/clients/:id`, `POST /api/clients/:id/activities`
 - `GET|POST /api/properties` (paginated: `?page&pageSize&search&status&type…`),
   `GET|PUT|DELETE /api/properties/:id`, `GET /api/properties/map` (lightweight feed for the map)
