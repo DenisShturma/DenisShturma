@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
 import { api } from "../api/client";
-import { Building, Paginated, Property } from "../types";
+import { Building, InternalCompany, Paginated, Property } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 import Modal from "../components/Modal";
 import Badge from "../components/Badge";
@@ -29,6 +29,7 @@ const EMPTY_FORM = {
   longitude: null as number | null,
   buildingId: "",
   unitNumber: "",
+  companyId: "",
 };
 
 const PAGE_SIZE = 12;
@@ -37,6 +38,7 @@ export default function Properties() {
   const { t, lang } = useLanguage();
   const [result, setResult] = useState<Paginated<Property> | null>(null);
   const [buildings, setBuildings] = useState<Building[]>([]);
+  const [companies, setCompanies] = useState<InternalCompany[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
@@ -63,6 +65,7 @@ export default function Properties() {
 
   useEffect(() => {
     api.get<Building[]>("/buildings").then((res) => setBuildings(res.data));
+    api.get<InternalCompany[]>("/companies").then((res) => setCompanies(res.data));
   }, []);
 
   useEffect(() => {
@@ -94,6 +97,7 @@ export default function Properties() {
       longitude: property.longitude ?? null,
       buildingId: property.buildingId || "",
       unitNumber: property.unitNumber || "",
+      companyId: property.companyId || "",
     });
     setShowModal(true);
   }
@@ -484,6 +488,21 @@ export default function Properties() {
                 />
               </div>
             )}
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-600">{t("properties.company")}</label>
+              <select
+                value={form.companyId}
+                onChange={(e) => setForm({ ...form, companyId: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                <option value="">{t("properties.selectCompanyDefault")}</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="col-span-2">
               <label className="mb-1 block text-sm font-medium text-slate-600">{t("properties.description")}</label>
               <textarea

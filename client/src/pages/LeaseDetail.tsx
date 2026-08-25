@@ -7,7 +7,7 @@ import Badge from "../components/Badge";
 import DocumentList from "../components/DocumentList";
 import PaymentPanel from "../components/PaymentPanel";
 import { downloadDocx } from "../components/ExportButton";
-import { formatCurrency, formatDate } from "../utils/format";
+import { formatDate } from "../utils/format";
 
 type LeaseResponse = Lease & { confirmationsRequired: number };
 
@@ -51,13 +51,15 @@ export default function LeaseDetail() {
             </div>
           </div>
           <div className="text-right">
-            <p className="text-2xl font-semibold text-brand-700">{formatCurrency(lease.rentAmount, lang)}</p>
+            <p className="text-2xl font-semibold text-brand-700">
+              {lease.rentAmount.toLocaleString()} {lease.currency}
+            </p>
             <p className="text-xs text-slate-400">
-              {formatDate(lease.startDate, lang)} – {formatDate(lease.endDate, lang)}
+              {formatDate(lease.startDate, lang)} – {formatDate(lease.endDate, lang)} ({lease.durationMonths} {t("common.months")})
             </p>
             {lease.depositAmount != null && (
               <p className="text-xs text-slate-400">
-                {t("leases.depositAmount")}: {formatCurrency(lease.depositAmount, lang)}
+                {t("leases.depositAmount")}: {lease.depositAmount.toLocaleString()} {lease.currency}
               </p>
             )}
             <button
@@ -68,6 +70,9 @@ export default function LeaseDetail() {
             </button>
           </div>
         </div>
+        {lease.notarizationRequired && (
+          <p className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-700">⚠️ {t("leases.notarizationWarning")}</p>
+        )}
         {lease.terms && <p className="mt-4 text-sm text-slate-600">{lease.terms}</p>}
       </div>
 
@@ -94,7 +99,9 @@ export default function LeaseDetail() {
                       <tr>
                         <td className="py-2 pr-4 text-slate-600">{payment.periodLabel}</td>
                         <td className="py-2 pr-4 text-slate-600">{formatDate(payment.dueDate, lang)}</td>
-                        <td className="py-2 pr-4 font-medium text-slate-700">{formatCurrency(payment.amount, lang)}</td>
+                        <td className="py-2 pr-4 font-medium text-slate-700">
+                          {payment.amount.toLocaleString()} {lease.currency}
+                        </td>
                         <td className="py-2 pr-4">
                           <div className="flex items-center gap-2">
                             <Badge value={payment.status} />
@@ -106,12 +113,36 @@ export default function LeaseDetail() {
                           </div>
                         </td>
                         <td className="py-2 text-right">
-                          <button
-                            onClick={() => setExpanded(isOpen ? null : payment.id)}
-                            className="text-xs font-medium text-brand-600 hover:underline"
-                          >
-                            {isOpen ? t("common.close") : t("payments.managePayment")}
-                          </button>
+                          <div className="flex justify-end gap-3">
+                            <button
+                              onClick={() =>
+                                downloadDocx(
+                                  `/leases/${lease.id}/payments/${payment.id}/invoice.docx`,
+                                  `invoice-${payment.periodLabel}.docx`
+                                )
+                              }
+                              className="text-xs font-medium text-slate-500 hover:underline"
+                            >
+                              {t("leases.downloadInvoice")}
+                            </button>
+                            <button
+                              onClick={() =>
+                                downloadDocx(
+                                  `/leases/${lease.id}/payments/${payment.id}/act.docx`,
+                                  `act-${payment.periodLabel}.docx`
+                                )
+                              }
+                              className="text-xs font-medium text-slate-500 hover:underline"
+                            >
+                              {t("leases.downloadAct")}
+                            </button>
+                            <button
+                              onClick={() => setExpanded(isOpen ? null : payment.id)}
+                              className="text-xs font-medium text-brand-600 hover:underline"
+                            >
+                              {isOpen ? t("common.close") : t("payments.managePayment")}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                       {isOpen && (

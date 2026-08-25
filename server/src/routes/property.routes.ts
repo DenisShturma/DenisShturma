@@ -3,6 +3,8 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { asyncHandler } from "../utils/asyncHandler";
 import { requireAuth } from "../middleware/auth";
+import { ApiError } from "../middleware/errorHandler";
+import { getDefaultCompanyId } from "../lib/company";
 
 const router = Router();
 router.use(requireAuth);
@@ -42,6 +44,7 @@ const propertySchema = z.object({
   ownerId: z.string().optional().nullable(),
   buildingId: z.string().optional().nullable(),
   unitNumber: z.string().optional().nullable(),
+  companyId: z.string().optional(),
 });
 
 function serialize(property: any) {
@@ -49,7 +52,7 @@ function serialize(property: any) {
 }
 
 function buildWhere(query: Record<string, string | undefined>) {
-  const { search, status, type, listingType, minPrice, maxPrice, agentId, buildingId, unassigned } = query;
+  const { search, status, type, listingType, minPrice, maxPrice, agentId, buildingId, unassigned, companyId } = query;
   return {
     AND: [
       search
@@ -68,6 +71,7 @@ function buildWhere(query: Record<string, string | undefined>) {
       agentId ? { agentId } : {},
       buildingId ? { buildingId } : {},
       unassigned === "true" ? { buildingId: null } : {},
+      companyId ? { companyId } : {},
       minPrice ? { price: { gte: Number(minPrice) } } : {},
       maxPrice ? { price: { lte: Number(maxPrice) } } : {},
     ],
@@ -115,6 +119,7 @@ router.get(
           agent: { select: { id: true, name: true, avatarColor: true } },
           owner: { select: { id: true, name: true } },
           building: { select: { id: true, name: true } },
+          company: { select: { id: true, name: true, vatPayer: true } },
           _count: { select: { deals: true, leases: true } },
         },
         orderBy: { createdAt: "desc" },
@@ -141,6 +146,7 @@ router.get(
       include: {
         agent: { select: { id: true, name: true, avatarColor: true } },
         owner: { select: { id: true, name: true } },
+        company: true,
         building: {
           select: {
             id: true,
@@ -170,9 +176,14 @@ router.post(
   "/",
   asyncHandler(async (req, res) => {
     const data = propertySchema.parse(req.body);
+    const companyId = data.companyId || (await getDefaultCompanyId());
+    if (!companyId) {
+      throw new ApiError(409, "No active internal company exists yet — add one under Companies first.");
+    }
     const property = await prisma.property.create({
       data: {
         ...data,
+        companyId,
         images: data.images ? JSON.stringify(data.images) : null,
         agentId: data.agentId || req.user!.userId,
       },

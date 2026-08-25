@@ -30,9 +30,13 @@ datasource db {
 //   UtilityType: ELECTRICITY | WATER | GAS | HEATING | INTERNET | TRASH | OTHER
 //   UtilityBillStatus: UNPAID | AWAITING_CONFIRMATION | PAID | OVERDUE
 //   DocumentCategory: CONTRACT | ID | INSURANCE | INSPECTION | INVOICE | PAYMENT_PROOF | OTHER
-//   DocumentTemplateType: LEASE_AGREEMENT | UTILITY_INVOICE
+//   DocumentTemplateType: LEASE_AGREEMENT | UTILITY_INVOICE | RENT_INVOICE | ACT_OF_ACCEPTANCE
 //   TariffCalcType: PER_UNIT | FIXED | PERCENT
 //   AllocationMethod: BY_AREA | EQUAL
+//   LegalEntityType (Ukrainian legal forms): TOV | FOP_GROUP_2 | FOP_GROUP_3 | INDIVIDUAL
+//     TOV = ТОВ (LLC), FOP_GROUP_2/3 = ФОП on the simplified tax system group
+//     2 or 3, INDIVIDUAL = Фіз. особа (natural person, no registration)
+//   Currency: USD | EUR | UAH
 
 model User {
   id           String   @id @default(cuid())
@@ -59,28 +63,63 @@ model User {
   confirmations PaymentConfirmation[]
 }
 
+// One of the company's own landlord entities. Multiple can exist so the CRM
+// can operate several legal entities over different periods (e.g. a ТОВ
+// that later replaces an earlier ФОП) — every Property, Lease, and Document
+// belongs to exactly one, and activeFrom/activeTo record when that entity
+// was the one used for new business.
+model InternalCompany {
+  id           String    @id @default(cuid())
+  name         String // short name shown in the UI
+  legalName    String // full legal name for documents, e.g. "ТОВ «Реалті Менеджмент»"
+  entityType   String    @default("TOV") // TOV | FOP_GROUP_2 | FOP_GROUP_3 | INDIVIDUAL
+  taxId        String? // ЄДРПОУ (legal entity) or РНОКПП/ІПН (individual/ФОП)
+  vatPayer     Boolean   @default(false)
+  vatNumber    String? // ПДВ registration number, set only when vatPayer is true
+  legalAddress String?
+  bankAccount  String? // IBAN
+  bankName     String?
+  director     String? // signatory name printed on generated documents
+  active       Boolean   @default(true)
+  activeFrom   DateTime  @default(now())
+  activeTo     DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  properties Property[]
+  leases     Lease[]
+  documents  Document[]
+}
+
 model Client {
-  id        String       @id @default(cuid())
-  name      String
-  email     String?
-  phone     String?
-  type      String       @default("BUYER")
-  status    String       @default("LEAD")
-  budgetMin Float?
-  budgetMax Float?
-  notes     String?
-  source    String?
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  id         String   @id @default(cuid())
+  name       String
+  email      String?
+  phone      String?
+  type       String   @default("BUYER")
+  status     String   @default("LEAD")
+  budgetMin  Float?
+  budgetMax  Float?
+  notes      String?
+  source     String?
+  // Legal/tax profile — needed to fill out a lease agreement, invoice, or
+  // act correctly (which party is which entity type, and whether VAT
+  // reclaim applies on their side).
+  entityType String   @default("INDIVIDUAL") // TOV | FOP_GROUP_2 | FOP_GROUP_3 | INDIVIDUAL
+  taxId      String?
+  vatPayer   Boolean  @default(false)
+  vatNumber  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   agent   User   @relation(fields: [agentId], references: [id])
   agentId String
 
-  deals              Deal[]
-  activities         Activity[]
-  tasks              Task[]
-  ownedProperties    Property[] @relation("PropertyOwner")
-  leases             Lease[]
+  deals           Deal[]
+  activities      Activity[]
+  tasks           Task[]
+  ownedProperties Property[] @relation("PropertyOwner")
+  leases          Lease[]
 }
 
 // A building the company manages as one asset: a business center, a market
@@ -104,8 +143,8 @@ model Building {
 }
 
 model Property {
-  id            String         @id @default(cuid())
-  referenceCode String?        @unique // short code for fast lookup, e.g. "PM-0142"
+  id            String   @id @default(cuid())
+  referenceCode String?  @unique // short code for fast lookup, e.g. "PM-0142"
   title         String
   description   String?
   address       String
@@ -115,15 +154,15 @@ model Property {
   latitude      Float?
   longitude     Float?
   price         Float
-  type          String         @default("SHOP")
-  listingType   String         @default("RENT")
-  status        String         @default("AVAILABLE")
+  type          String   @default("SHOP")
+  listingType   String   @default("RENT")
+  status        String   @default("AVAILABLE")
   areaSqm       Float?
   yearBuilt     Int?
-  images        String?        // JSON-encoded array of image URLs
-  featured      Boolean        @default(false)
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  images        String? // JSON-encoded array of image URLs
+  featured      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   // Unit inside a managed building; null for standalone properties.
   building   Building? @relation(fields: [buildingId], references: [id])
@@ -135,6 +174,10 @@ model Property {
 
   owner   Client? @relation("PropertyOwner", fields: [ownerId], references: [id])
   ownerId String?
+
+  // Which of the company's own landlord entities this unit is managed under.
+  company   InternalCompany @relation(fields: [companyId], references: [id])
+  companyId String
 
   deals        Deal[]
   leases       Lease[]
@@ -167,14 +210,14 @@ model Deal {
 }
 
 model Task {
-  id          String       @id @default(cuid())
+  id          String    @id @default(cuid())
   title       String
   description String?
   dueDate     DateTime?
-  completed   Boolean      @default(false)
-  priority    String       @default("MEDIUM")
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  completed   Boolean   @default(false)
+  priority    String    @default("MEDIUM")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   agent   User   @relation(fields: [agentId], references: [id])
   agentId String
@@ -187,10 +230,10 @@ model Task {
 }
 
 model Activity {
-  id        String       @id @default(cuid())
-  type      String       @default("NOTE")
+  id        String   @id @default(cuid())
+  type      String   @default("NOTE")
   content   String
-  createdAt DateTime     @default(now())
+  createdAt DateTime @default(now())
 
   agent   User   @relation(fields: [agentId], references: [id])
   agentId String
@@ -204,10 +247,14 @@ model Activity {
 
 model Lease {
   id            String   @id @default(cuid())
-  code          String?  // contract number
+  code          String? // contract number
   startDate     DateTime
   endDate       DateTime
   rentAmount    Float
+  // The currency rentAmount (and each RentPayment.amount) is denominated in.
+  // Ukrainian commercial leases are routinely USD/EUR-pegged with rent
+  // invoiced in UAH at the NBU rate on the day of billing.
+  currency      String   @default("USD") // USD | EUR | UAH
   depositAmount Float?
   paymentDay    Int      @default(1) // day of month rent is due
   frequency     String   @default("MONTHLY")
@@ -224,6 +271,10 @@ model Lease {
 
   agent   User   @relation(fields: [agentId], references: [id])
   agentId String
+
+  // Which of the company's own landlord entities signed this contract.
+  company   InternalCompany @relation(fields: [companyId], references: [id])
+  companyId String
 
   payments  RentPayment[]
   documents Document[]
@@ -242,6 +293,15 @@ model RentPayment {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
+  // Frozen at the moment a UAH invoice is first generated for a
+  // USD/EUR-pegged lease — never recomputed afterwards, so later NBU rate
+  // moves can't retroactively change historical statistics. Null until an
+  // invoice has actually been generated for this installment.
+  invoiceNumber   String?
+  invoiceIssuedAt DateTime?
+  exchangeRate    Float? // UAH per 1 unit of the lease's currency, on invoiceIssuedAt
+  uahAmount       Float? // amount * exchangeRate, frozen
+
   lease   Lease  @relation(fields: [leaseId], references: [id], onDelete: Cascade)
   leaseId String
 
@@ -250,16 +310,16 @@ model RentPayment {
 }
 
 model UtilityBill {
-  id      String @id @default(cuid())
-  type    String @default("OTHER")
-  period  String // "2026-08"
+  id              String    @id @default(cuid())
+  type            String    @default("OTHER")
+  period          String // "2026-08"
   // amount is the computed grand total of all lines (or a manual figure when
   // no provider tariff is attached).
-  amount  Float
-  dueDate DateTime
-  status  String    @default("UNPAID")
-  paidDate DateTime?
-  notes    String?
+  amount          Float
+  dueDate         DateTime
+  status          String    @default("UNPAID")
+  paidDate        DateTime?
+  notes           String?
   // Meter readings — consumption drives PER_UNIT tariff components.
   previousReading Float?
   currentReading  Float?
@@ -332,14 +392,14 @@ model TariffComponent {
 // Frozen snapshot of a tariff component as applied to one bill, so historical
 // bills stay correct after a provider changes its rates.
 model UtilityBillLine {
-  id        String @id @default(cuid())
+  id        String  @id @default(cuid())
   name      String
   nameRu    String?
   calcType  String
   rate      Float
   quantity  Float? // units for PER_UNIT, base amount for PERCENT
   amount    Float
-  sortOrder Int    @default(0)
+  sortOrder Int     @default(0)
 
   bill   UtilityBill @relation(fields: [billId], references: [id], onDelete: Cascade)
   billId String
@@ -399,6 +459,12 @@ model Document {
 
   uploadedBy   User   @relation(fields: [uploadedById], references: [id])
   uploadedById String
+
+  // Resolved automatically from whichever parent record (property/lease/
+  // payment/bill) the document is attached to, so every document is
+  // attributable to one of the company's own landlord entities.
+  company   InternalCompany @relation(fields: [companyId], references: [id])
+  companyId String
 }
 
 // A standard, admin-editable document template (a lease agreement or a

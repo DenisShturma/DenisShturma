@@ -7,6 +7,8 @@ import { requireAuth } from "../middleware/auth";
 const router = Router();
 router.use(requireAuth);
 
+const ENTITY_TYPES = ["TOV", "FOP_GROUP_2", "FOP_GROUP_3", "INDIVIDUAL"] as const;
+
 const clientSchema = z.object({
   name: z.string().min(1),
   email: z.string().email().optional().or(z.literal("")),
@@ -18,6 +20,10 @@ const clientSchema = z.object({
   notes: z.string().optional(),
   source: z.string().optional(),
   agentId: z.string().optional(),
+  entityType: z.enum(ENTITY_TYPES).optional(),
+  taxId: z.string().optional().nullable(),
+  vatPayer: z.boolean().optional(),
+  vatNumber: z.string().optional().nullable(),
 });
 
 router.get(

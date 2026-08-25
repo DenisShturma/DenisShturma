@@ -14,6 +14,8 @@ export interface User {
 
 export type ClientType = "BUYER" | "SELLER" | "RENTER" | "LANDLORD";
 export type ClientStatus = "LEAD" | "ACTIVE" | "CLOSED" | "LOST";
+export type LegalEntityType = "TOV" | "FOP_GROUP_2" | "FOP_GROUP_3" | "INDIVIDUAL";
+export type Currency = "USD" | "EUR" | "UAH";
 
 export interface Client {
   id: string;
@@ -26,6 +28,10 @@ export interface Client {
   budgetMax?: number | null;
   notes?: string | null;
   source?: string | null;
+  entityType: LegalEntityType;
+  taxId?: string | null;
+  vatPayer: boolean;
+  vatNumber?: string | null;
   agentId: string;
   agent?: { id: string; name: string; avatarColor: string };
   createdAt: string;
@@ -34,6 +40,25 @@ export interface Client {
   tasks?: Task[];
   activities?: Activity[];
   leases?: { id: string; rentAmount: number; property: { id: string; referenceCode?: string | null; title: string } }[];
+}
+
+export interface InternalCompany {
+  id: string;
+  name: string;
+  legalName: string;
+  entityType: LegalEntityType;
+  taxId?: string | null;
+  vatPayer: boolean;
+  vatNumber?: string | null;
+  legalAddress?: string | null;
+  bankAccount?: string | null;
+  bankName?: string | null;
+  director?: string | null;
+  active: boolean;
+  activeFrom: string;
+  activeTo?: string | null;
+  createdAt: string;
+  _count?: { properties: number; leases: number; documents: number };
 }
 
 export type PropertyType =
@@ -76,6 +101,8 @@ export interface Property {
   buildingId?: string | null;
   unitNumber?: string | null;
   building?: { id: string; name: string; address?: string; totalAreaSqm?: number | null; units?: { id: string; unitNumber?: string | null; title: string }[] } | null;
+  companyId: string;
+  company?: { id: string; name: string; vatPayer: boolean };
   createdAt: string;
   _count?: { deals: number; leases: number };
   leases?: Lease[];
@@ -212,6 +239,11 @@ export interface RentPayment {
   leaseId: string;
   proofs?: DocumentMeta[];
   confirmations?: PaymentConfirmationRecord[];
+  // Frozen the first time an invoice/act is generated for this installment.
+  invoiceNumber?: string | null;
+  invoiceIssuedAt?: string | null;
+  exchangeRate?: number | null;
+  uahAmount?: number | null;
 }
 
 export interface Lease {
@@ -220,6 +252,7 @@ export interface Lease {
   startDate: string;
   endDate: string;
   rentAmount: number;
+  currency: Currency;
   depositAmount?: number | null;
   paymentDay: number;
   frequency: LeaseFrequency;
@@ -232,9 +265,14 @@ export interface Lease {
   tenant?: { id: string; name: string };
   agentId: string;
   agent?: { id: string; name: string; avatarColor: string };
+  companyId: string;
+  company?: InternalCompany;
   payments?: RentPayment[];
   documents?: DocumentMeta[];
   _count?: { payments: number; documents: number };
+  // Derived, never persisted — see server/src/lib/leaseDuration.ts.
+  durationMonths: number;
+  notarizationRequired: boolean;
 }
 
 export type UtilityType = "ELECTRICITY" | "WATER" | "GAS" | "HEATING" | "INTERNET" | "TRASH" | "OTHER";
@@ -419,7 +457,7 @@ export interface DocumentMeta {
   uploadedBy?: { name: string };
 }
 
-export type DocumentTemplateType = "LEASE_AGREEMENT" | "UTILITY_INVOICE";
+export type DocumentTemplateType = "LEASE_AGREEMENT" | "UTILITY_INVOICE" | "RENT_INVOICE" | "ACT_OF_ACCEPTANCE";
 
 export interface DocumentTemplate {
   id: string;

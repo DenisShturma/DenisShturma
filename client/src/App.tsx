@@ -20,6 +20,7 @@ import Providers from "./pages/Providers";
 import SettingsPage from "./pages/Settings";
 import Team from "./pages/Team";
 import Templates from "./pages/Templates";
+import Companies from "./pages/Companies";
 import Statistics from "./pages/Statistics";
 import ClientPortfolio from "./pages/ClientPortfolio";
 
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/team" element={<Team />} />
           <Route path="/templates" element={<Templates />} />
+          <Route path="/companies" element={<Companies />} />
         </Route>
       </Route>
 

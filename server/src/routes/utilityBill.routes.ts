@@ -10,6 +10,7 @@ import { allocateBill, AllocationError } from "../lib/allocation";
 import { ApiError } from "../middleware/errorHandler";
 import { DEFAULT_UTILITY_INVOICE_TEMPLATE, renderTemplate } from "../lib/docTemplate";
 import { renderInvoiceDocx } from "../lib/docxGenerator";
+import { applyVat, resolvePropertyVatPayer } from "../lib/vat";
 
 const router = Router();
 router.use(requireAuth);
@@ -152,7 +153,10 @@ router.post(
         where: { id: data.buildingId },
         include: {
           units: {
-            include: { leases: { where: { status: "ACTIVE" }, select: { id: true } } },
+            include: {
+              leases: { where: { status: "ACTIVE" }, select: { id: true } },
+              company: { select: { vatPayer: true } },
+            },
           },
         },
       });
@@ -176,6 +180,12 @@ router.post(
         throw err;
       }
 
+      // The provider bills the landlord's meter at cost (no VAT here); each
+      // occupied unit's share is what actually gets re-billed to its tenant,
+      // so VAT applies per child — at that unit's own owning company's rate,
+      // not the building's provider bill.
+      const vatPayerByProperty = new Map(occupied.map((u) => [u.id, u.company.vatPayer]));
+
       const parent = await prisma.utilityBill.create({
         data: {
           type: data.type,
@@ -194,20 +204,25 @@ router.post(
         },
       });
 
-      await prisma.utilityBill.createMany({
-        data: shares.map((share) => ({
-          type: data.type ?? "OTHER",
-          period: data.period,
-          dueDate: new Date(data.dueDate),
-          status: "UNPAID",
-          propertyId: share.propertyId,
-          buildingId: building.id,
-          parentBillId: parent.id,
-          shareInfo: share.shareInfo,
-          providerId: data.providerId || null,
-          amount: share.amount,
-        })),
-      });
+      for (const share of shares) {
+        const vatPayer = vatPayerByProperty.get(share.propertyId) ?? false;
+        const { lines: childLines, amount: childAmount } = applyVat([], share.amount, vatPayer);
+        await prisma.utilityBill.create({
+          data: {
+            type: data.type ?? "OTHER",
+            period: data.period,
+            dueDate: new Date(data.dueDate),
+            status: "UNPAID",
+            propertyId: share.propertyId,
+            buildingId: building.id,
+            parentBillId: parent.id,
+            shareInfo: share.shareInfo,
+            providerId: data.providerId || null,
+            amount: childAmount,
+            lines: childLines.length > 0 ? { create: childLines } : undefined,
+          },
+        });
+      }
 
       const full = await prisma.utilityBill.findUniqueOrThrow({
         where: { id: parent.id },
@@ -218,6 +233,9 @@ router.post(
     }
 
     // --- Single-unit bill ----------------------------------------------------
+    const vatPayer = await resolvePropertyVatPayer(data.propertyId!);
+    const vatted = applyVat(lines, amount, vatPayer);
+
     const bill = await prisma.utilityBill.create({
       data: {
         type: data.type,
@@ -230,8 +248,8 @@ router.post(
         previousReading: data.previousReading,
         currentReading: data.currentReading,
         consumption,
-        amount,
-        lines: lines.length > 0 ? { create: lines } : undefined,
+        amount: vatted.amount,
+        lines: vatted.lines.length > 0 ? { create: vatted.lines } : undefined,
       },
       include: BILL_INCLUDE,
     });
@@ -257,17 +275,25 @@ router.put(
     let amount = data.amount ?? existing.amount;
 
     // Recalculate the line breakdown whenever the tariff inputs move.
-    if (providerId) {
-      const provider = await prisma.utilityProvider.findUniqueOrThrow({
-        where: { id: providerId },
-        include: { components: { where: { active: true }, orderBy: { sortOrder: "asc" } } },
-      });
-      const lines = calculateBillLines(provider.components, consumption ?? 0);
-      amount = sumLines(lines);
+    if (providerId || data.amount !== undefined) {
+      let lines: ReturnType<typeof calculateBillLines> = [];
+      if (providerId) {
+        const provider = await prisma.utilityProvider.findUniqueOrThrow({
+          where: { id: providerId },
+          include: { components: { where: { active: true }, orderBy: { sortOrder: "asc" } } },
+        });
+        lines = calculateBillLines(provider.components, consumption ?? 0);
+        amount = sumLines(lines);
+      }
+      const vatPayer = existing.propertyId ? await resolvePropertyVatPayer(existing.propertyId) : false;
+      const vatted = applyVat(lines, amount, vatPayer);
+      amount = vatted.amount;
       await prisma.utilityBillLine.deleteMany({ where: { billId: req.params.id } });
-      await prisma.utilityBillLine.createMany({
-        data: lines.map((line) => ({ ...line, billId: req.params.id })),
-      });
+      if (vatted.lines.length > 0) {
+        await prisma.utilityBillLine.createMany({
+          data: vatted.lines.map((line) => ({ ...line, billId: req.params.id })),
+        });
+      }
     }
 
     const bill = await prisma.utilityBill.update({

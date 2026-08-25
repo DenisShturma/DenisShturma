@@ -7,7 +7,7 @@ import { requireAdmin, requireAuth } from "../middleware/auth";
 const router = Router();
 router.use(requireAuth);
 
-const TEMPLATE_TYPES = ["LEASE_AGREEMENT", "UTILITY_INVOICE"] as const;
+const TEMPLATE_TYPES = ["LEASE_AGREEMENT", "UTILITY_INVOICE", "RENT_INVOICE", "ACT_OF_ACCEPTANCE"] as const;
 
 const templateSchema = z.object({
   type: z.enum(TEMPLATE_TYPES),

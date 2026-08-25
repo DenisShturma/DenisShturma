@@ -20,6 +20,23 @@ const INVOICE_PLACEHOLDERS = [
   "previousReading", "currentReading", "consumption", "unitLabel", "amount", "status",
 ];
 
+const PARTY_PLACEHOLDERS = [
+  "companyLegalName", "companyEntityType", "companyTaxId", "companyVatNumber",
+  "companyLegalAddress", "companyBankAccount", "companyBankName", "companyDirector",
+  "tenantLegalName", "tenantEntityType", "tenantTaxId", "tenantVatNumber",
+];
+
+const RENT_INVOICE_PLACEHOLDERS = [
+  "today", "invoiceNumber", ...PARTY_PLACEHOLDERS, "tenantName",
+  "propertyTitle", "propertyAddress", "period", "dueDate", "amount", "currency",
+  "exchangeRate", "exchangeRateDate", "uahAmount", "vatNote",
+];
+
+const ACT_PLACEHOLDERS = [
+  "today", "actNumber", ...PARTY_PLACEHOLDERS, "tenantName",
+  "propertyTitle", "propertyAddress", "period", "amount", "currency", "uahAmount", "vatNote",
+];
+
 const EMPTY_FORM = { type: "LEASE_AGREEMENT" as DocumentTemplateType, name: "", content: "", isDefault: false };
 
 export default function Templates() {
@@ -119,7 +136,14 @@ export default function Templates() {
       <div className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-700">
-            {type === "LEASE_AGREEMENT" ? t("templates.leaseAgreement") : t("templates.utilityInvoice")}
+            {
+              {
+                LEASE_AGREEMENT: t("templates.leaseAgreement"),
+                UTILITY_INVOICE: t("templates.utilityInvoice"),
+                RENT_INVOICE: t("templates.rentInvoice"),
+                ACT_OF_ACCEPTANCE: t("templates.actOfAcceptance"),
+              }[type]
+            }
           </h2>
           <button onClick={() => openCreate(type)} className="text-xs font-medium text-brand-600 hover:underline">
             + {t("templates.newTemplate")}
@@ -183,6 +207,8 @@ export default function Templates() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Section type="LEASE_AGREEMENT" placeholders={LEASE_PLACEHOLDERS} />
         <Section type="UTILITY_INVOICE" placeholders={INVOICE_PLACEHOLDERS} />
+        <Section type="RENT_INVOICE" placeholders={RENT_INVOICE_PLACEHOLDERS} />
+        <Section type="ACT_OF_ACCEPTANCE" placeholders={ACT_PLACEHOLDERS} />
       </div>
 
       {showCreate && (

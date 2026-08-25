@@ -5,7 +5,10 @@ Ukraine: manage a portfolio of commercial units (offices, shops,
 restaurants, cafés, warehouses, salons, clinics, gyms, kiosks) — standalone
 or grouped into multi-tenant buildings on a shared meter — with signed
 leases, payment schedules, dual-signature payment confirmation, tariff-based
-utility billing, live NBU exchange rates, and an interactive map. Bilingual
+utility billing, live NBU exchange rates, and an interactive map. Supports
+operating multiple of the company's own landlord entities (ТОВ/ФОП) with
+VAT-aware billing, currency-pegged rent invoicing, and Ukrainian document
+generation (lease agreements, invoices, Acts of Acceptance). Bilingual
 (English/Russian), built to stay usable with 100+ properties.
 
 ## Stack
@@ -105,11 +108,49 @@ utility billing, live NBU exchange rates, and an interactive map. Bilingual
   its Invoice as a `.docx` (with a table of the actual frozen charge lines
   and the total due) — both filled from real data.
 - **Document Templates** (admin, *Templates* in the sidebar) is where the
-  company's standard agreement and invoice text live: `{{placeholder}}`
+  company's standard agreement, invoice, and act text live: `{{placeholder}}`
   tokens (tenant name, rent amount, dates, property address, provider,
-  charges, etc.) are substituted with the real record's data at generation
-  time. Multiple templates can exist per type; one is marked default. A
-  built-in standard text is used as a fallback until an admin adds one.
+  charges, both parties' legal/tax identifiers, etc.) are substituted with
+  the real record's data at generation time. Multiple templates can exist
+  per type; one is marked default. A built-in standard text is used as a
+  fallback until an admin adds one.
+- **Multi-company support** (admin, *Companies* in the sidebar): the CRM
+  operator can run more than one of its own landlord entities — e.g. a ТОВ
+  that took over from an earlier ФОП — each with its own legal name,
+  ЄДРПОУ/tax ID, bank details, director, and an active period (`activeFrom`
+  / `activeTo`). Every property, lease, and document belongs to exactly one
+  company; a lease defaults to its property's company unless picked
+  explicitly. Deleting a company that still owns records is blocked in
+  favor of deactivating it (setting an end date).
+- **Ukrainian tax & legal profiles**: both internal companies and clients
+  carry a legal form (ТОВ, ФОП group 2/3, or an individual) plus VAT-payer
+  status and VAT number. When the company issuing a utility bill is a VAT
+  payer, a 20% ПДВ line is calculated and itemized automatically and
+  separately from the base charge — applied per unit share on a shared
+  building bill, since a VAT payer's entity is what actually determines the
+  charge, not the meter.
+- **Currency-pegged rent invoicing**: a lease can be denominated in USD,
+  EUR, or UAH. Generating a rent invoice for a non-UAH lease fetches the
+  National Bank of Ukraine's official rate for that exact day and freezes
+  the resulting UAH amount, exchange rate, and a document number
+  permanently on that installment — regenerating the invoice (or the
+  matching act) later reuses those exact frozen numbers rather than
+  recomputing them, so a later rate swing can never retroactively change a
+  historical invoice or the statistics built from it. If the NBU service is
+  unreachable, generation fails with a clear error instead of inventing a
+  rate.
+- **Acts of Acceptance alongside invoices**: every rent installment can
+  generate both a Rent Invoice and an Act of Acceptance (Акт наданих
+  послуг) as `.docx` files, sharing the same frozen amounts and structured
+  with both parties' full legal identity, a unique document number, VAT
+  breakdown, and the frozen UAH equivalent — the fields a real e-document
+  (ЕДО) exchange needs, though this app doesn't integrate with a specific
+  ЕДО provider.
+- **Lease duration guardrail**: a lease term of 36 months or more (Ukrainian
+  law requires notarization and state registration from 3 years) surfaces a
+  live warning while filling out the New/Edit Lease form and a persistent
+  banner on the lease's detail page and generated agreement — informational
+  only, it never blocks saving.
 
 ## Getting started
 
@@ -120,7 +161,7 @@ cd server
 cp .env.example .env
 npm install
 npm run prisma:migrate -- --name init
-npm run seed        # creates a realistic demo portfolio (32 units, leases, bills)
+npm run seed        # creates a realistic demo portfolio (2 companies, 32 units, leases, bills)
 npm run dev          # http://localhost:4000
 ```
 
@@ -161,22 +202,26 @@ object storage (S3-compatible) and keep only the metadata in Postgres.
 
 ```
 server/
-  prisma/schema.prisma   # User, Client, Property, Building, Deal, Task, Activity,
-                          # Lease, RentPayment, UtilityProvider, TariffComponent,
-                          # UtilityBill, UtilityBillLine, PaymentConfirmation,
-                          # Document, DocumentTemplate, Setting
-  prisma/seed.ts          # demo portfolio: 2 buildings, 32 units, leases, bills
+  prisma/schema.prisma   # User, InternalCompany, Client, Property, Building,
+                          # Deal, Task, Activity, Lease, RentPayment,
+                          # UtilityProvider, TariffComponent, UtilityBill,
+                          # UtilityBillLine, PaymentConfirmation, Document,
+                          # DocumentTemplate, Setting
+  prisma/seed.ts          # demo portfolio: 2 companies, 2 buildings, 32 units, leases, bills
   src/routes/             # REST endpoints, one file per resource
   src/lib/                # tariff calculation, bill allocation, payment
-                          # confirmation engine, settings store, NBU rates,
-                          # {{placeholder}} template rendering, .docx generation
+                          # confirmation engine, settings store, NBU rates
+                          # (incl. historical-date lookup), {{placeholder}}
+                          # template rendering, .docx generation, VAT
+                          # calculation, lease-duration guardrail, rent
+                          # invoice currency freezing, default company resolution
   src/middleware/         # JWT auth guard, error handler
 client/
   src/pages/               # Dashboard, Statistics, Properties, PropertyDetail,
                             # Buildings, BuildingDetail, MapView, Leases,
                             # LeaseDetail, Utilities, Providers, Settings, Team,
-                            # Templates, Clients, ClientDetail, ClientPortfolio,
-                            # Deals, Tasks, Login, Register
+                            # Templates, Companies, Clients, ClientDetail,
+                            # ClientPortfolio, Deals, Tasks, Login, Register
   src/components/          # Layout/Sidebar, Modal, Badge, Avatar, StatCard,
                             # MapPicker, DocumentList, PaymentPanel, ExportButton,
                             # ExchangeRateWidget, LanguageSwitcher
@@ -227,3 +272,12 @@ All routes below (except `/api/auth/*`) require `Authorization: Bearer <token>`.
   agreement as a Word document (default template if `templateId` is omitted)
 - `GET /api/utility-bills/:id/invoice.docx?templateId=` — generates the
   bill's invoice as a Word document, with a table of its actual charge lines
+- `GET|POST /api/companies`, `GET|PUT|DELETE /api/companies/:id` (write ops
+  admin-only) — the internal landlord entities; delete is blocked while the
+  entity still owns properties, leases, or documents
+- `GET /api/leases/:leaseId/payments/:paymentId/invoice.docx?templateId=` —
+  generates that installment's Rent Invoice; for a non-UAH lease this fetches
+  the NBU rate for today and permanently freezes the UAH amount on first
+  generation (503 if the bank's API can't be reached — never a fabricated rate)
+- `GET /api/leases/:leaseId/payments/:paymentId/act.docx?templateId=` —
+  generates the matching Act of Acceptance, reusing the same frozen amounts

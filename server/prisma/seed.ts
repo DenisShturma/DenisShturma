@@ -2,7 +2,12 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { calculateBillLines, sumLines } from "../src/lib/tariff";
 import { allocateBill } from "../src/lib/allocation";
-import { DEFAULT_LEASE_AGREEMENT_TEMPLATE, DEFAULT_UTILITY_INVOICE_TEMPLATE } from "../src/lib/docTemplate";
+import {
+  DEFAULT_ACT_OF_ACCEPTANCE_TEMPLATE,
+  DEFAULT_LEASE_AGREEMENT_TEMPLATE,
+  DEFAULT_RENT_INVOICE_TEMPLATE,
+  DEFAULT_UTILITY_INVOICE_TEMPLATE,
+} from "../src/lib/docTemplate";
 
 const prisma = new PrismaClient();
 
@@ -71,6 +76,56 @@ async function main() {
 
   const agents = [admin, agent];
 
+  // --- Internal companies: the CRM operator's own landlord entities --------
+  // A current VAT-paying ТОВ that took over from an earlier, smaller ФОП —
+  // demonstrates operating multiple legal entities over different periods.
+  const legacyFrom = new Date();
+  legacyFrom.setFullYear(legacyFrom.getFullYear() - 5);
+  const legacyTo = new Date();
+  legacyTo.setFullYear(legacyTo.getFullYear() - 2);
+  const primaryFrom = new Date(legacyTo);
+
+  const companyLegacy = await prisma.internalCompany.upsert({
+    where: { id: "seed-company-legacy" },
+    update: {},
+    create: {
+      id: "seed-company-legacy",
+      name: "FOP Ivanenko (legacy)",
+      legalName: "ФОП Іваненко Сергій Петрович",
+      entityType: "FOP_GROUP_3",
+      taxId: "2856301974",
+      vatPayer: false,
+      legalAddress: "14 Predslavynska St, Kyiv",
+      bankAccount: "UA123052990000026007000000123",
+      bankName: "PrivatBank",
+      director: "Serhiy Ivanenko",
+      active: false,
+      activeFrom: legacyFrom,
+      activeTo: legacyTo,
+    },
+  });
+
+  const companyPrimary = await prisma.internalCompany.upsert({
+    where: { id: "seed-company-primary" },
+    update: {},
+    create: {
+      id: "seed-company-primary",
+      name: "Realty Property Management",
+      legalName: 'ТОВ "Реалті Проперті Менеджмент"',
+      entityType: "TOV",
+      taxId: "44127859",
+      vatPayer: true,
+      vatNumber: "200144127859",
+      legalAddress: "12 Skovorody St, Kyiv, 04070",
+      bankAccount: "UA903052990000026008000000456",
+      bankName: "PrivatBank",
+      director: "Alex Morgan",
+      active: true,
+      activeFrom: primaryFrom,
+      activeTo: null,
+    },
+  });
+
   // A pool of tenant/landlord clients — many of these run chains that hold
   // several units, so tenants are deliberately reused across properties below.
   const tenantNames = [
@@ -79,8 +134,19 @@ async function main() {
     "Yulia Marchenko", "Oleksandr Boyko", "Natalia Kravets", "Serhiy Lysenko", "Iryna Savchenko",
   ];
 
+  // Cycle tenant legal forms so the portfolio exercises every VAT/entity
+  // combination: a ТОВ and a ФОП (group 3) are typically VAT payers, a ФОП
+  // (group 2) and an individual typically are not.
+  const TENANT_ENTITY_TYPES: { entityType: string; vatPayer: boolean }[] = [
+    { entityType: "TOV", vatPayer: true },
+    { entityType: "FOP_GROUP_2", vatPayer: false },
+    { entityType: "FOP_GROUP_3", vatPayer: true },
+    { entityType: "INDIVIDUAL", vatPayer: false },
+  ];
+
   const clients = [];
   for (let i = 0; i < tenantNames.length; i++) {
+    const legal = TENANT_ENTITY_TYPES[i % TENANT_ENTITY_TYPES.length];
     const client = await prisma.client.create({
       data: {
         name: tenantNames[i],
@@ -90,6 +156,10 @@ async function main() {
         status: i % 3 === 0 ? "ACTIVE" : "LEAD",
         source: ["Website", "Referral", "OLX", "Instagram"][i % 4],
         agentId: agents[i % agents.length].id,
+        entityType: legal.entityType,
+        taxId: legal.entityType === "TOV" ? `3${7000000 + i * 137}` : `${2800000000 + i * 91}`,
+        vatPayer: legal.vatPayer,
+        vatNumber: legal.vatPayer ? `20${1000000 + i * 53}` : null,
       },
     });
     clients.push(client);
@@ -159,6 +229,7 @@ async function main() {
         agentId: agents[i % agents.length].id,
         buildingId: buildingA.id,
         unitNumber: u.unit,
+        companyId: companyPrimary.id,
       },
     });
     properties.push(property);
@@ -195,6 +266,7 @@ async function main() {
         agentId: agents[i % agents.length].id,
         buildingId: buildingB.id,
         unitNumber: u.unit,
+        companyId: companyPrimary.id,
       },
     });
     properties.push(property);
@@ -223,6 +295,9 @@ async function main() {
         yearBuilt: 1998 + (i % 25),
         featured: i % 8 === 0,
         agentId: agents[i % agents.length].id,
+        // A few standalone units are still under the earlier legacy entity —
+        // its leases predate the ТОВ taking over as the active company.
+        companyId: i < 3 ? companyLegacy.id : companyPrimary.id,
       },
     });
     properties.push(property);
@@ -298,22 +373,35 @@ async function main() {
     start.setMonth(start.getMonth() - 3);
     start.setDate(1);
     const end = new Date(start);
-    end.setFullYear(end.getFullYear() + 1);
+    // The very first lease runs 3 years — long enough to trip the
+    // notarization/state-registration guardrail; everything else is a
+    // standard 12-month term.
+    const isLongTerm = i === 0;
+    end.setMonth(end.getMonth() + (isLongTerm ? 36 : 12));
+
+    // Mix currencies: mostly USD-pegged (the regional norm for commercial
+    // leases), a few EUR, and one UAH lease (no NBU conversion needed for it).
+    const currency = i % 7 === 0 ? "UAH" : i % 5 === 0 ? "EUR" : "USD";
+    const rentAmount = currency === "UAH" ? Math.round(property.price * 41.5) : property.price;
 
     const lease = await prisma.lease.create({
       data: {
         code: `L-${pad(2000 + i)}`,
         startDate: start,
         endDate: end,
-        rentAmount: property.price,
-        depositAmount: property.price,
+        rentAmount,
+        currency,
+        depositAmount: rentAmount,
         paymentDay: 1 + (i % 5),
         frequency: "MONTHLY",
         status: "ACTIVE",
-        terms: "Standard 12-month commercial lease.",
+        terms: isLongTerm
+          ? "Long-term 3-year commercial lease — subject to notarization and state registration."
+          : "Standard 12-month commercial lease.",
         propertyId: property.id,
         tenantId: tenant.id,
         agentId: agents[i % agents.length].id,
+        companyId: property.companyId,
       },
     });
 
@@ -489,7 +577,10 @@ async function main() {
 
   // Leave one bill mid-confirmation (proof submitted, one of two sign-offs in)
   // so the dual-control queue isn't empty on first load.
-  const pendingBill = await prisma.utilityBill.findFirst({ where: { status: "UNPAID", parentBillId: null } });
+  const pendingBill = await prisma.utilityBill.findFirst({
+    where: { status: "UNPAID", parentBillId: null },
+    include: { property: { select: { companyId: true } } },
+  });
   if (pendingBill) {
     await prisma.document.create({
       data: {
@@ -501,6 +592,7 @@ async function main() {
         size: 38,
         utilityBillId: pendingBill.id,
         uploadedById: agent.id,
+        companyId: pendingBill.property?.companyId ?? companyPrimary.id,
       },
     });
     await prisma.utilityBill.update({
@@ -539,10 +631,33 @@ async function main() {
       isDefault: true,
     },
   });
+  await prisma.documentTemplate.upsert({
+    where: { id: "seed-rent-invoice-default" },
+    update: {},
+    create: {
+      id: "seed-rent-invoice-default",
+      type: "RENT_INVOICE",
+      name: "Standard Rent Invoice",
+      content: DEFAULT_RENT_INVOICE_TEMPLATE,
+      isDefault: true,
+    },
+  });
+  await prisma.documentTemplate.upsert({
+    where: { id: "seed-act-of-acceptance-default" },
+    update: {},
+    create: {
+      id: "seed-act-of-acceptance-default",
+      type: "ACT_OF_ACCEPTANCE",
+      name: "Standard Act of Acceptance",
+      content: DEFAULT_ACT_OF_ACCEPTANCE_TEMPLATE,
+      isDefault: true,
+    },
+  });
 
   console.log(`Seed complete: ${properties.length} properties (2 buildings, ${properties.length - buildingAUnits.length - buildingBUnits.length} standalone), ${rentedProperties.length} active leases.`);
   console.log(`Utility providers: 3. Shared-meter bills: Podil Business Center (BY_AREA), Khreshchatyk Retail Row (EQUAL).`);
   console.log(`Multi-property tenant example: ${multiUnit?.name} holds ${multiUnit?._count.leases} leases.`);
+  console.log(`Internal companies: ${companyPrimary.name} (active, VAT payer) and ${companyLegacy.name} (inactive, pre-dates it).`);
   console.log("Logins (all password123): admin@crm.local, agent@crm.local, accountant@crm.local");
 }
 

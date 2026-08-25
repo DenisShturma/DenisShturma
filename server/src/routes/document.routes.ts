@@ -6,6 +6,7 @@ import { asyncHandler } from "../utils/asyncHandler";
 import { requireAuth } from "../middleware/auth";
 import { ApiError } from "../middleware/errorHandler";
 import { markAwaitingConfirmation } from "../lib/paymentConfirmation";
+import { getDefaultCompanyId } from "../lib/company";
 
 const router = Router();
 router.use(requireAuth);
@@ -48,6 +49,42 @@ router.get(
   })
 );
 
+/** Resolves which internal company a new document belongs to from whichever parent record it's attached to. */
+async function resolveCompanyId(data: {
+  propertyId?: string;
+  leaseId?: string;
+  rentPaymentId?: string;
+  utilityBillId?: string;
+}): Promise<string | null> {
+  if (data.propertyId) {
+    const property = await prisma.property.findUnique({ where: { id: data.propertyId }, select: { companyId: true } });
+    if (property) return property.companyId;
+  }
+  if (data.leaseId) {
+    const lease = await prisma.lease.findUnique({ where: { id: data.leaseId }, select: { companyId: true } });
+    if (lease) return lease.companyId;
+  }
+  if (data.rentPaymentId) {
+    const payment = await prisma.rentPayment.findUnique({
+      where: { id: data.rentPaymentId },
+      select: { lease: { select: { companyId: true } } },
+    });
+    if (payment) return payment.lease.companyId;
+  }
+  if (data.utilityBillId) {
+    const bill = await prisma.utilityBill.findUnique({
+      where: { id: data.utilityBillId },
+      select: {
+        property: { select: { companyId: true } },
+        building: { select: { units: { select: { companyId: true }, take: 1 } } },
+      },
+    });
+    if (bill?.property) return bill.property.companyId;
+    if (bill?.building?.units[0]) return bill.building.units[0].companyId;
+  }
+  return getDefaultCompanyId();
+}
+
 router.post(
   "/",
   upload.single("file"),
@@ -71,6 +108,10 @@ router.post(
     }
 
     const isProof = Boolean(data.rentPaymentId || data.utilityBillId);
+    const companyId = await resolveCompanyId(data);
+    if (!companyId) {
+      throw new ApiError(409, "No active internal company exists yet — add one under Companies first.");
+    }
 
     const doc = await prisma.document.create({
       data: {
@@ -85,6 +126,7 @@ router.post(
         rentPaymentId: data.rentPaymentId,
         utilityBillId: data.utilityBillId,
         uploadedById: req.user!.userId,
+        companyId,
       },
       select: {
         id: true,

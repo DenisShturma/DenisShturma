@@ -26,6 +26,7 @@ export default function Layout() {
 
   const ADMIN_NAV_ITEMS = [
     { to: "/providers", label: t("nav.providers"), icon: "🔌" },
+    ...(isAdmin ? [{ to: "/companies", label: t("nav.companies"), icon: "🏛️" }] : []),
     ...(isAdmin ? [{ to: "/team", label: t("nav.team"), icon: "🛡️" }] : []),
     ...(isAdmin ? [{ to: "/templates", label: t("nav.templates"), icon: "📝" }] : []),
     { to: "/settings", label: t("nav.settings"), icon: "⚙️" },

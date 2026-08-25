@@ -9,6 +9,8 @@ import Avatar from "../components/Avatar";
 import ExportButton from "../components/ExportButton";
 import { formatCurrency } from "../utils/format";
 
+const ENTITY_TYPES = ["TOV", "FOP_GROUP_2", "FOP_GROUP_3", "INDIVIDUAL"];
+
 const EMPTY_FORM = {
   name: "",
   email: "",
@@ -19,10 +21,14 @@ const EMPTY_FORM = {
   budgetMax: "",
   source: "",
   notes: "",
+  entityType: "INDIVIDUAL",
+  taxId: "",
+  vatPayer: false,
+  vatNumber: "",
 };
 
 export default function Clients() {
-  const { t, lang } = useLanguage();
+  const { t, tEnum, lang } = useLanguage();
   const [clients, setClients] = useState<Client[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -53,6 +59,8 @@ export default function Clients() {
         ...form,
         budgetMin: form.budgetMin ? Number(form.budgetMin) : null,
         budgetMax: form.budgetMax ? Number(form.budgetMax) : null,
+        taxId: form.taxId || null,
+        vatNumber: form.vatPayer ? form.vatNumber || null : null,
       });
       setShowModal(false);
       setForm(EMPTY_FORM);
@@ -278,6 +286,50 @@ export default function Clients() {
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                 />
               </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-600">{t("clients.entityType")}</label>
+                <select
+                  value={form.entityType}
+                  onChange={(e) => setForm({ ...form, entityType: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                >
+                  {ENTITY_TYPES.map((et) => (
+                    <option key={et} value={et}>
+                      {tEnum(et)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-600">{t("clients.taxId")}</label>
+                <input
+                  value={form.taxId}
+                  onChange={(e) => setForm({ ...form, taxId: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div className={form.vatPayer ? "grid grid-cols-2 gap-4" : ""}>
+              <label className="flex items-center gap-2 pt-2 text-sm text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={form.vatPayer}
+                  onChange={(e) => setForm({ ...form, vatPayer: e.target.checked })}
+                />
+                {t("companies.vatPayer")}
+              </label>
+              {form.vatPayer && (
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-600">{t("companies.vatNumber")}</label>
+                  <input
+                    value={form.vatNumber}
+                    onChange={(e) => setForm({ ...form, vatNumber: e.target.value })}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-600">{t("clients.source")}</label>

@@ -1,31 +1,46 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import { Client, Lease, Property } from "../types";
+import { Client, InternalCompany, Lease, Property } from "../types";
 import { useLanguage } from "../context/LanguageContext";
 import Modal from "../components/Modal";
 import Badge from "../components/Badge";
 import ExportButton from "../components/ExportButton";
-import { formatCurrency, formatDate } from "../utils/format";
+import { formatDate } from "../utils/format";
+
+const CURRENCIES = ["USD", "EUR", "UAH"];
+const NOTARIZATION_THRESHOLD_MONTHS = 36;
 
 const EMPTY_FORM = {
   code: "",
   propertyId: "",
   tenantId: "",
+  companyId: "",
   startDate: "",
   endDate: "",
   rentAmount: "",
+  currency: "USD",
   depositAmount: "",
   paymentDay: "1",
   frequency: "MONTHLY",
   terms: "",
 };
 
+function durationMonths(startDate: string, endDate: string): number | null {
+  if (!startDate || !endDate) return null;
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  if (end <= start) return null;
+  const months = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth()) + (end.getDate() >= start.getDate() ? 0 : -1);
+  return Math.max(0, months);
+}
+
 export default function Leases() {
   const { t, lang } = useLanguage();
   const [leases, setLeases] = useState<Lease[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [companies, setCompanies] = useState<InternalCompany[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -34,14 +49,16 @@ export default function Leases() {
   async function load() {
     const params: Record<string, string> = {};
     if (statusFilter) params.status = statusFilter;
-    const [leasesRes, propertiesRes, clientsRes] = await Promise.all([
+    const [leasesRes, propertiesRes, clientsRes, companiesRes] = await Promise.all([
       api.get<Lease[]>("/leases", { params }),
       api.get<{ data: Property[] }>("/properties", { params: { pageSize: 100 } }),
       api.get<Client[]>("/clients"),
+      api.get<InternalCompany[]>("/companies"),
     ]);
     setLeases(leasesRes.data);
     setProperties(propertiesRes.data.data);
     setClients(clientsRes.data);
+    setCompanies(companiesRes.data);
   }
 
   useEffect(() => {
@@ -57,9 +74,11 @@ export default function Leases() {
         code: form.code || undefined,
         propertyId: form.propertyId,
         tenantId: form.tenantId,
+        companyId: form.companyId || undefined,
         startDate: new Date(form.startDate).toISOString(),
         endDate: new Date(form.endDate).toISOString(),
         rentAmount: Number(form.rentAmount),
+        currency: form.currency,
         depositAmount: form.depositAmount ? Number(form.depositAmount) : null,
         paymentDay: Number(form.paymentDay),
         frequency: form.frequency,
@@ -136,9 +155,16 @@ export default function Leases() {
                   </td>
                   <td className="px-5 py-3 text-slate-600">{lease.property?.title}</td>
                   <td className="px-5 py-3 text-slate-600">{lease.tenant?.name}</td>
-                  <td className="px-5 py-3 text-slate-600">{formatCurrency(lease.rentAmount, lang)}</td>
+                  <td className="px-5 py-3 text-slate-600">
+                    {lease.rentAmount.toLocaleString()} {lease.currency}
+                  </td>
                   <td className="px-5 py-3 text-slate-600">
                     {formatDate(lease.startDate, lang)} – {formatDate(lease.endDate, lang)}
+                    {lease.notarizationRequired && (
+                      <span title={t("leases.notarizationWarning")} className="ml-1.5 text-amber-500">
+                        ⚠️
+                      </span>
+                    )}
                   </td>
                   <td className="px-5 py-3">
                     <Badge value={lease.status} />
@@ -245,14 +271,27 @@ export default function Leases() {
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-600">{t("leases.rentAmount")}</label>
-              <input
-                required
-                type="number"
-                min="0"
-                value={form.rentAmount}
-                onChange={(e) => setForm({ ...form, rentAmount: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
+              <div className="flex gap-2">
+                <input
+                  required
+                  type="number"
+                  min="0"
+                  value={form.rentAmount}
+                  onChange={(e) => setForm({ ...form, rentAmount: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                />
+                <select
+                  value={form.currency}
+                  onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                  className="w-28 rounded-lg border border-slate-200 px-2 py-2 text-sm"
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-600">{t("leases.depositAmount")}</label>
@@ -275,6 +314,29 @@ export default function Leases() {
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
+            <div className="col-span-2">
+              <label className="mb-1 block text-sm font-medium text-slate-600">{t("properties.company")}</label>
+              <select
+                value={form.companyId}
+                onChange={(e) => setForm({ ...form, companyId: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                <option value="">{t("leases.selectCompanyDefault")}</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {(() => {
+              const months = durationMonths(form.startDate, form.endDate);
+              return months != null && months >= NOTARIZATION_THRESHOLD_MONTHS ? (
+                <div className="col-span-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-700">
+                  ⚠️ {months} {t("common.months")} — {t("leases.notarizationWarning")}
+                </div>
+              ) : null;
+            })()}
             <div className="col-span-2">
               <label className="mb-1 block text-sm font-medium text-slate-600">{t("leases.terms")}</label>
               <textarea

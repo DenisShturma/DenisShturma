@@ -21,6 +21,7 @@ import buildingRoutes from "./routes/building.routes";
 import ratesRoutes from "./routes/rates.routes";
 import exportRoutes from "./routes/export.routes";
 import templateRoutes from "./routes/template.routes";
+import companyRoutes from "./routes/company.routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 
 const app = express();
@@ -55,6 +56,7 @@ app.use("/api/buildings", buildingRoutes);
 app.use("/api/rates", ratesRoutes);
 app.use("/api/export", exportRoutes);
 app.use("/api/templates", templateRoutes);
+app.use("/api/companies", companyRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
